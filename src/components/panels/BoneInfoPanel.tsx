@@ -33,6 +33,17 @@ import {
   MUSCLE_REGION_MAP,
   getMusclesForBone,
 } from '../../data/muscles';
+import {
+  JOINTS_BY_ID,
+  JOINT_REGION_MAP,
+  JOINT_TYPE_LABELS,
+} from '../../data/joints';
+import {
+  NERVES_BY_ID,
+  NERVE_PLEXUS_MAP,
+  NERVE_TYPE_LABELS,
+  getNervesForMuscle,
+} from '../../data/nerves';
 import { AUXILIARY_STRUCTURES } from '../../data/meshMap';
 import { getLandmarksForSelection } from '../../data/landmarks';
 import { useViewerStore } from '../../store/useViewerStore';
@@ -81,6 +92,9 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
     (s) => s.selectedMuscleMeshCategory,
   );
   const selectedInsertionType = useViewerStore((s) => s.selectedInsertionType);
+  const selectedJointId = useViewerStore((s) => s.selectedJointId);
+  const selectedJointType = useViewerStore((s) => s.selectedJointType);
+  const selectedNerveId = useViewerStore((s) => s.selectedNerveId);
   const selectedMeshName = useViewerStore((s) => s.selectedMeshName);
   const selectedPartLabel = useViewerStore((s) => s.selectedPartLabel);
   const selectedSide = useViewerStore((s) => s.selectedSide);
@@ -96,6 +110,8 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
   const hiddenMeshNames = useViewerStore((s) => s.hiddenMeshNames);
   const modelStatus = useViewerStore((s) => s.modelStatus);
   const musclesStatus = useViewerStore((s) => s.musclesStatus);
+  const jointsStatus = useViewerStore((s) => s.jointsStatus);
+  const nervesStatus = useViewerStore((s) => s.nervesStatus);
   const studyMode = useViewerStore((s) => s.studyMode);
   const sheetState = useViewerStore((s) => s.sheetState);
 
@@ -124,6 +140,12 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
   const jumpFromInsertionToMuscle = useViewerStore(
     (s) => s.jumpFromInsertionToMuscle,
   );
+  const jumpFromMuscleToNerve = useViewerStore((s) => s.jumpFromMuscleToNerve);
+  const jumpFromNerveToMuscle = useViewerStore((s) => s.jumpFromNerveToMuscle);
+  const isolateNerveWithInnervatedMuscles = useViewerStore(
+    (s) => s.isolateNerveWithInnervatedMuscles,
+  );
+  const jumpFromJointToBone = useViewerStore((s) => s.jumpFromJointToBone);
   const setShowMuscles = useViewerStore((s) => s.setShowMuscles);
   const setStudyMode = useViewerStore((s) => s.setStudyMode);
   const setSheetState = useViewerStore((s) => s.setSheetState);
@@ -133,10 +155,18 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
   const wrongBoneIds = useProgressStore((s) => s.wrongBoneIds);
   const studiedMuscleIds = useProgressStore((s) => s.studiedMuscleIds);
   const starredMuscleIds = useProgressStore((s) => s.starredMuscleIds);
+  const studiedJointIds = useProgressStore((s) => s.studiedJointIds);
+  const starredJointIds = useProgressStore((s) => s.starredJointIds);
+  const studiedNerveIds = useProgressStore((s) => s.studiedNerveIds);
+  const starredNerveIds = useProgressStore((s) => s.starredNerveIds);
   const toggleStudied = useProgressStore((s) => s.toggleStudied);
   const toggleStarred = useProgressStore((s) => s.toggleStarred);
   const toggleMuscleStudied = useProgressStore((s) => s.toggleMuscleStudied);
   const toggleMuscleStarred = useProgressStore((s) => s.toggleMuscleStarred);
+  const toggleJointStudied = useProgressStore((s) => s.toggleJointStudied);
+  const toggleJointStarred = useProgressStore((s) => s.toggleJointStarred);
+  const toggleNerveStudied = useProgressStore((s) => s.toggleNerveStudied);
+  const toggleNerveStarred = useProgressStore((s) => s.toggleNerveStarred);
   const clearBoneWrong = useProgressStore((s) => s.clearBoneWrong);
 
   const [copiedMesh, setCopiedMesh] = useState(false);
@@ -225,9 +255,16 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
     [selectedBoneId],
   );
 
+  const relatedNervesForMuscle = useMemo(
+    () => (selectedMuscleId ? getNervesForMuscle(selectedMuscleId) : []),
+    [selectedMuscleId],
+  );
+
   const hasSelection = Boolean(
     selectedBoneId ||
       selectedMuscleId ||
+      selectedJointId ||
+      selectedNerveId ||
       selectedAuxiliaryId ||
       selectedMeshName,
   );
@@ -237,29 +274,47 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
 
   const isMuscleSelection = selectedSystem === 'muscle';
   const isInsertionSelection = selectedSystem === 'insertion';
+  const isJointSelection = selectedSystem === 'joint';
+  const isNerveSelection = selectedSystem === 'nerve';
   const bone =
-    !isMuscleSelection && !isInsertionSelection && selectedBoneId
+    selectedSystem === 'bone' && selectedBoneId
       ? BONES_BY_ID[selectedBoneId] ?? null
       : null;
   const auxiliary =
-    !isMuscleSelection && !isInsertionSelection && selectedAuxiliaryId
+    selectedSystem === 'bone' && selectedAuxiliaryId
       ? AUXILIARY_STRUCTURES[selectedAuxiliaryId] ?? null
       : null;
   const muscle =
     (isMuscleSelection || isInsertionSelection) && selectedMuscleId
       ? MUSCLES_BY_ID[selectedMuscleId] ?? null
       : null;
+  const joint =
+    isJointSelection && selectedJointId
+      ? JOINTS_BY_ID[selectedJointId] ?? null
+      : null;
+  const nerve =
+    isNerveSelection && selectedNerveId
+      ? NERVES_BY_ID[selectedNerveId] ?? null
+      : null;
 
   const isStudied = bone
     ? studiedBoneIds.includes(bone.id)
     : muscle
       ? studiedMuscleIds.includes(muscle.id)
-      : false;
+      : joint
+        ? studiedJointIds.includes(joint.id)
+        : nerve
+          ? studiedNerveIds.includes(nerve.id)
+          : false;
   const isStarred = bone
     ? starredBoneIds.includes(bone.id)
     : muscle
       ? starredMuscleIds.includes(muscle.id)
-      : false;
+      : joint
+        ? starredJointIds.includes(joint.id)
+        : nerve
+          ? starredNerveIds.includes(nerve.id)
+          : false;
   const isWrong = bone ? wrongBoneIds.includes(bone.id) : false;
 
   const sideLabel = getSideBadgeLabel(selectedSide, bone ? bone.side : null);
@@ -267,7 +322,11 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
   const isSheet = variant === 'sheet';
   const is3DReady = isMuscleSelection
     ? musclesStatus === 'loaded'
-    : modelStatus === 'loaded';
+    : isJointSelection
+      ? jointsStatus === 'loaded'
+      : isNerveSelection
+        ? nervesStatus === 'loaded'
+        : modelStatus === 'loaded';
 
   const primaryTitle = activeLandmark
     ? activeLandmark.nameTr ?? activeLandmark.nameEn
@@ -275,13 +334,21 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
       ? muscle
         ? muscle.nameTr
         : selectedPartLabel || 'Kas Tutunma İzi'
-      : muscle
-        ? muscle.nameTr
-        : bone
-          ? bone.nameTr
-          : auxiliary
-            ? auxiliary.nameTr
-            : selectedPartLabel || '3D Anatomik Yapı';
+      : joint
+        ? joint.nameTr
+        : isJointSelection
+          ? selectedPartLabel || selectedMeshName || 'Eklem / Bağ Yapısı'
+          : nerve
+            ? nerve.nameTr
+            : isNerveSelection
+              ? selectedPartLabel || selectedMeshName || 'Sinir Yapısı'
+              : muscle
+                ? muscle.nameTr
+                : bone
+                  ? bone.nameTr
+                  : auxiliary
+                    ? auxiliary.nameTr
+                    : selectedPartLabel || '3D Anatomik Yapı';
 
   const secondaryTitle = activeLandmark
     ? activeLandmark.nameLa ?? `${bone ? bone.nameTr : activeLandmark.meshName}`
@@ -291,15 +358,25 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
         : selectedInsertionType === 'insertion'
           ? `Insertio (Sonlanma)${muscle ? ` · ${muscle.nameLa}` : ''}`
           : muscle?.nameLa ?? 'Tutunma İzi'
-      : muscle
-        ? muscle.nameLa
-        : bone
-          ? bone.nameLa
-          : auxiliary
-            ? auxiliary.nameLa
-            : isMuscleSelection
-              ? getMuscleCategoryLabel(selectedMuscleMeshCategory)
-              : selectedMeshName || '';
+      : joint
+        ? joint.nameLa
+        : isJointSelection
+          ? selectedJointType
+            ? JOINT_TYPE_LABELS[selectedJointType]
+            : 'Eklem / Bağ'
+          : nerve
+            ? `${nerve.nameLa} · ${nerve.spinalRoots}`
+            : isNerveSelection
+              ? 'Periferik Sinir Sistemi'
+              : muscle
+                ? muscle.nameLa
+                : bone
+                  ? bone.nameLa
+                  : auxiliary
+                    ? auxiliary.nameLa
+                    : isMuscleSelection
+                      ? getMuscleCategoryLabel(selectedMuscleMeshCategory)
+                      : selectedMeshName || '';
 
   const handleCopyMeshName = async () => {
     if (!selectedMeshName) return;
@@ -714,6 +791,44 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
                     : 'Insertio · Sonlanma Tutunması'}
                 </p>
               </>
+            ) : joint ? (
+              <>
+                <h2 className="text-base font-semibold leading-snug text-slate-50">
+                  {joint.nameTr}
+                </h2>
+                <p className="mt-0.5 text-xs italic text-teal-300/90">
+                  {joint.nameLa}
+                </p>
+              </>
+            ) : isJointSelection ? (
+              <>
+                <h2 className="text-base font-semibold leading-snug text-slate-50">
+                  {selectedPartLabel || selectedMeshName || 'Eklem / Bağ Yapısı'}
+                </h2>
+                <p className="mt-0.5 text-xs text-teal-300/85">
+                  {selectedJointType
+                    ? JOINT_TYPE_LABELS[selectedJointType]
+                    : 'Eklem ve Bağ Yapısı'}
+                </p>
+              </>
+            ) : nerve ? (
+              <>
+                <h2 className="text-base font-semibold leading-snug text-slate-50">
+                  {nerve.nameTr}
+                </h2>
+                <p className="mt-0.5 text-xs italic text-amber-300/95">
+                  {nerve.nameLa} · {nerve.spinalRoots}
+                </p>
+              </>
+            ) : isNerveSelection ? (
+              <>
+                <h2 className="text-base font-semibold leading-snug text-slate-50">
+                  {selectedPartLabel || selectedMeshName || 'Sinir Yapısı'}
+                </h2>
+                <p className="mt-0.5 text-xs text-amber-300/85">
+                  Periferik Sinir Sistemi
+                </p>
+              </>
             ) : muscle ? (
               <>
                 <h2 className="text-base font-semibold leading-snug text-slate-50">
@@ -808,13 +923,19 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
           </div>
         </div>
 
-        {/* Çalışıldı / Yıldızla (Kemik ve Kas için localStorage kalıcı) */}
-        {(bone || muscle) && (
+        {/* Çalışıldı / Yıldızla (Kemik, Kas, Bağ ve Sinir için localStorage kalıcı) */}
+        {(bone || muscle || joint || nerve) && (
           <div className="mt-2.5 flex items-center gap-1.5">
             <button
               type="button"
               onClick={() =>
-                bone ? toggleStudied(bone.id) : muscle && toggleMuscleStudied(muscle.id)
+                bone
+                  ? toggleStudied(bone.id)
+                  : muscle
+                    ? toggleMuscleStudied(muscle.id)
+                    : joint
+                      ? toggleJointStudied(joint.id)
+                      : nerve && toggleNerveStudied(nerve.id)
               }
               aria-pressed={isStudied}
               className={`inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-medium transition-colors ${
@@ -834,7 +955,13 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
             <button
               type="button"
               onClick={() =>
-                bone ? toggleStarred(bone.id) : muscle && toggleMuscleStarred(muscle.id)
+                bone
+                  ? toggleStarred(bone.id)
+                  : muscle
+                    ? toggleMuscleStarred(muscle.id)
+                    : joint
+                      ? toggleJointStarred(joint.id)
+                      : nerve && toggleNerveStarred(nerve.id)
               }
               aria-pressed={isStarred}
               className={`inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-medium transition-colors ${
@@ -876,6 +1003,13 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
                 {sideLabel}
               </span>
             )}
+            {isMuscleSelection &&
+              selectedMuscleMeshCategory &&
+              selectedMuscleMeshCategory !== 'muscle' && (
+                <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200">
+                  {getMuscleCategoryLabel(selectedMuscleMeshCategory)}
+                </span>
+              )}
           </div>
         )}
 
@@ -1168,6 +1302,44 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
                     : 'Insertio · Sonlanma Tutunması'}
                 </p>
               </>
+            ) : joint ? (
+              <>
+                <h2 className="text-base font-semibold leading-snug text-slate-50">
+                  {joint.nameTr}
+                </h2>
+                <p className="mt-0.5 text-xs italic text-teal-300/90">
+                  {joint.nameLa}
+                </p>
+              </>
+            ) : isJointSelection ? (
+              <>
+                <h2 className="text-base font-semibold leading-snug text-slate-50">
+                  {selectedPartLabel || selectedMeshName || 'Eklem / Bağ Yapısı'}
+                </h2>
+                <p className="mt-0.5 text-xs text-teal-300/85">
+                  {selectedJointType
+                    ? JOINT_TYPE_LABELS[selectedJointType]
+                    : 'Eklem ve Bağ Yapısı'}
+                </p>
+              </>
+            ) : nerve ? (
+              <>
+                <h2 className="text-base font-semibold leading-snug text-slate-50">
+                  {nerve.nameTr}
+                </h2>
+                <p className="mt-0.5 text-xs italic text-amber-300/95">
+                  {nerve.nameLa} · {nerve.spinalRoots}
+                </p>
+              </>
+            ) : isNerveSelection ? (
+              <>
+                <h2 className="text-base font-semibold leading-snug text-slate-50">
+                  {selectedPartLabel || selectedMeshName || 'Sinir Yapısı'}
+                </h2>
+                <p className="mt-0.5 text-xs text-amber-300/85">
+                  Periferik Sinir Sistemi
+                </p>
+              </>
             ) : muscle ? (
                 <button
                   type="button"
@@ -1193,8 +1365,9 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
               <div className="flex items-start gap-2 rounded-xl border border-white/10 bg-slate-900/70 p-3 text-xs text-slate-300">
                 <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
                 <p>
-                  Bu tutunma izi Z-Anatomy veri setindeki gerçek bir kas yapısına aittir;
-                  çekirdek FTR kas kartı bir sonraki güncellemede eklenecektir.
+                  Bu tutunma alanı Z-Anatomy iskelet tutunma haritasında tanımlı bir
+                  bağ/tendon izidir; çevre kemik ve kas katmanlarıyla birlikte 3D
+                  sahnede incelenebilir.
                 </p>
               </div>
             )}
@@ -1243,6 +1416,23 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
                 İnnervasyon
               </h3>
               <p className="mt-1.5 text-slate-200">{muscle.innervation}</p>
+              {relatedNervesForMuscle.length > 0 && (
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {relatedNervesForMuscle.map((n) => (
+                    <button
+                      key={n.id}
+                      type="button"
+                      onClick={() => jumpFromMuscleToNerve(n.id)}
+                      className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-amber-400/45 bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-100 transition-colors hover:bg-amber-500/25"
+                    >
+                      <Link2 className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                      <span>
+                        {n.nameLa} · 3D&apos;de Gör
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="rounded-xl border border-slate-800/90 bg-slate-900/60 p-3.5">
@@ -1337,9 +1527,9 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
             <div className="flex items-start gap-2 rounded-xl border border-slate-700/80 bg-slate-900/75 p-3.5 text-xs text-slate-200">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
               <p>
-                Bu yapının detaylı FTR kartı bir sonraki güncellemede eklenecektir.
-                Yapıyı 3D sahnede inceleyebilir, izole edebilir veya gizleyerek
-                altındaki derin katmanlara geçebilirsiniz.
+                Bu yapı Z-Anatomy kas/bağ dokusu katmanında yer almaktadır. 3D sahnede
+                inceleyebilir, izole edebilir veya gizleyerek altındaki derin katmanlara
+                geçebilirsiniz.
               </p>
             </div>
 
@@ -1616,9 +1806,179 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
           </div>
         )}
 
+        {/* ===================== EKLEM & BAĞ BİLGİ KARTI ===================== */}
+        {joint && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-1.5">
+              <span className="rounded-md border border-teal-500/35 bg-teal-500/10 px-2 py-0.5 text-[11px] font-medium text-teal-200">
+                {JOINT_REGION_MAP[joint.jointRegion].labelTr}
+              </span>
+              <span className="rounded-md border border-white/10 bg-slate-900 px-2 py-0.5 text-[11px] text-slate-300">
+                {JOINT_TYPE_LABELS[joint.structureType]}
+              </span>
+            </div>
+
+            <div className="rounded-xl border border-white/10 bg-slate-900/60 p-3.5">
+              <h3 className="text-xs font-semibold tracking-wide text-teal-300 uppercase">
+                Tutunma Noktaları
+              </h3>
+              <p className="mt-1.5 text-slate-200">{joint.attachments}</p>
+            </div>
+
+            <div className="rounded-xl border border-white/10 bg-slate-900/60 p-3.5">
+              <h3 className="text-xs font-semibold tracking-wide text-slate-200 uppercase">
+                Stabilize Ettiği / Kısıtladığı Hareket
+              </h3>
+              <p className="mt-1.5 text-slate-200">{joint.stabilizedMotion}</p>
+            </div>
+
+            <div className="rounded-xl border border-teal-500/25 bg-teal-950/20 p-3.5">
+              <h3 className="text-xs font-semibold tracking-wide text-teal-300 uppercase">
+                FTR Klinik Testleri ve Yaralanmalar
+              </h3>
+              <p className="mt-1.5 text-slate-200">{joint.clinicalRelevance}</p>
+            </div>
+
+            {joint.relatedBoneIds.length > 0 && (
+              <div className="rounded-xl border border-sky-500/25 bg-sky-950/20 p-3.5">
+                <h3 className="text-xs font-semibold tracking-wide text-sky-300 uppercase">
+                  İlişkili Kemikler
+                </h3>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {joint.relatedBoneIds.map((bid) => {
+                    const b = BONES_BY_ID[bid];
+                    if (!b) return null;
+                    return (
+                      <button
+                        key={bid}
+                        type="button"
+                        onClick={() => jumpFromJointToBone(bid)}
+                        className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-xs font-medium text-sky-100 hover:bg-sky-500/25"
+                      >
+                        <Link2 className="h-3.5 w-3.5 shrink-0 text-sky-300" />
+                        <span>{b.nameTr}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {isJointSelection && !joint && (
+          <div className="space-y-3">
+            <div className="flex items-start gap-2 rounded-xl border border-white/10 bg-slate-900/75 p-3.5 text-xs text-slate-200">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-teal-400" />
+              <p>
+                Bu eklem/bağ yapısı Z-Anatomy eklem katmanında yer almaktadır; 3D
+                sahnede izole edebilir veya gizleyerek altındaki kemik eklem yüzlerini
+                inceleyebilirsiniz.
+              </p>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-slate-900/80 p-3.5 text-xs">
+              <p className="text-[11px] text-slate-400">Gerçek Z-Anatomy Yapı Adı</p>
+              <p className="mt-1 font-medium text-slate-100">
+                {selectedPartLabel || selectedMeshName}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* ===================== PERİFERİK SİNİR BİLGİ KARTI ===================== */}
+        {nerve && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-1.5">
+              <span className="rounded-md border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-200">
+                {NERVE_PLEXUS_MAP[nerve.plexus].labelTr}
+              </span>
+              <span className="rounded-md border border-white/10 bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
+                Kökler: {nerve.spinalRoots}
+              </span>
+              <span className="rounded-md border border-white/10 bg-slate-900 px-2 py-0.5 text-[11px] text-slate-300">
+                {NERVE_TYPE_LABELS[nerve.nerveType]}
+              </span>
+            </div>
+
+            {nerve.innervatedMuscleIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => isolateNerveWithInnervatedMuscles(nerve.id)}
+                className="flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-amber-400/50 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-100 transition-colors hover:bg-amber-500/25"
+              >
+                <Focus className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                <span>Sinir + İlgili Kasları İzole Et</span>
+              </button>
+            )}
+
+            <div className="rounded-xl border border-white/10 bg-slate-900/60 p-3.5">
+              <h3 className="text-xs font-semibold tracking-wide text-amber-300 uppercase">
+                Anatomik Seyir ve Geçitler
+              </h3>
+              <p className="mt-1.5 text-slate-200">{nerve.courseSummary}</p>
+            </div>
+
+            {nerve.innervatedMuscleIds.length > 0 && (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-950/20 p-3.5">
+                <h3 className="text-xs font-semibold tracking-wide text-rose-300 uppercase">
+                  İnnerve Ettiği Kaslar ({nerve.innervatedMuscleIds.length})
+                </h3>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {nerve.innervatedMuscleIds.map((mid) => {
+                    const m = MUSCLES_BY_ID[mid];
+                    if (!m) return null;
+                    return (
+                      <button
+                        key={mid}
+                        type="button"
+                        onClick={() => jumpFromNerveToMuscle(mid)}
+                        className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-xs font-medium text-rose-100 hover:bg-rose-500/25"
+                      >
+                        <Link2 className="h-3 w-3 shrink-0 text-rose-300" />
+                        <span>{m.nameTr}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="rounded-xl border border-white/10 bg-slate-900/60 p-3.5">
+              <h3 className="text-xs font-semibold tracking-wide text-slate-200 uppercase">
+                Duyu Alanı (Dermatom / Kutanöz)
+              </h3>
+              <p className="mt-1.5 text-slate-200">{nerve.sensoryArea}</p>
+            </div>
+
+            <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-3.5">
+              <h3 className="text-xs font-semibold tracking-wide text-amber-300 uppercase">
+                Tuzak Nöropatiler ve FTR Klinik Bulguları
+              </h3>
+              <p className="mt-1.5 text-slate-200">{nerve.clinicalRelevance}</p>
+            </div>
+          </div>
+        )}
+
+        {isNerveSelection && !nerve && (
+          <div className="space-y-3">
+            <div className="flex items-start gap-2 rounded-xl border border-white/10 bg-slate-900/75 p-3.5 text-xs text-slate-200">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+              <p>
+                Bu sinir dalı Z-Anatomy periferik sinir katmanında yer almaktadır; 3D
+                sahnede seyrini takip edebilir ve izole edebilirsiniz.
+              </p>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-slate-900/80 p-3.5 text-xs">
+              <p className="text-[11px] text-slate-400">Gerçek Z-Anatomy Yapı Adı</p>
+              <p className="mt-1 font-medium text-slate-100">
+                {selectedPartLabel || selectedMeshName}
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* EŞLEŞMEYEN KEMİK MESH'İ */}
-        {!isMuscleSelection &&
-          !isInsertionSelection &&
+        {selectedSystem === 'bone' &&
           !bone &&
           !auxiliary &&
           selectedMeshName && (

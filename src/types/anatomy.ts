@@ -42,13 +42,27 @@ export type BoneProgressFilter = 'all' | 'starred' | 'unstudied' | 'wrong';
 
 // ===================== PRATİK (ÇAN) SINAV TİPLERİ =====================
 
-export type QuizMode = 'find_on_3d' | 'identify_from_3d';
+export type RegionFocusId =
+  | 'all'
+  | 'head_neck'
+  | 'trunk_spine'
+  | 'upper_limb'
+  | 'hand_forearm'
+  | 'hip_pelvis'
+  | 'lower_limb'
+  | 'foot_ankle';
+
+export type QuizSystem = 'bones' | 'muscles' | 'joints' | 'nerves' | 'mixed';
+
+export type QuizEntitySystem = 'bone' | 'muscle' | 'joint' | 'nerve';
+
+export type QuizMode = 'find_on_3d' | 'identify_from_3d' | 'ftr_clinical';
 
 export type QuizNameFormat = 'both' | 'latin' | 'turkish';
 
-export type QuizScope = 'all' | 'region' | 'starred' | 'wrong';
+export type QuizScope = 'all' | 'region' | 'starred' | 'unstudied' | 'wrong';
 
-export type QuizQuestionCountOption = 5 | 10 | 15 | 'all';
+export type QuizQuestionCountOption = 5 | 10 | 15 | 20 | 'all';
 
 export type QuizTimerSeconds = 0 | 30 | 60;
 
@@ -57,27 +71,38 @@ export type QuizStage = 'idle' | 'setup' | 'active' | 'summary';
 export type QuizAnswerStatus = 'correct' | 'wrong' | 'timeout';
 
 export interface QuizConfig {
+  system: QuizSystem;
   mode: QuizMode;
   nameFormat: QuizNameFormat;
   scope: QuizScope;
-  region: BoneRegion;
+  regionFocus: RegionFocusId;
   questionCount: QuizQuestionCountOption;
   timerSeconds: QuizTimerSeconds;
   askLaterality: boolean;
 }
 
+export interface QuizOptionItem {
+  id: string;
+  label: string;
+}
+
 export interface QuizQuestion {
   id: string;
-  targetBoneId: string;
+  system: QuizEntitySystem;
+  targetId: string;
   targetSide: 'left' | 'right' | null;
-  /** 3D Üzerinden Tanı modunda 4 şık (1 doğru + 3 akıllı çeldirici) */
-  options: string[];
+  /** FTR Klinik modunda soru metni ve doğru şık ID'si */
+  promptText: string;
+  correctOptionId: string;
+  options: QuizOptionItem[];
+  /** Kısa doğrulama/pekiştirme özeti */
+  reinforcementText: string;
 }
 
 export interface QuizAnswerRecord {
   question: QuizQuestion;
   status: QuizAnswerStatus;
-  pickedBoneId: string | null;
+  pickedOptionId: string | null;
   pickedMeshName: string | null;
   pickedSide: AnatomicalSide | null;
   pickedPartLabel: string | null;
@@ -89,6 +114,7 @@ export interface QuizLifetimeStats {
   totalQuestionsSolved: number;
   totalCorrect: number;
   completedQuizzes: number;
+  bestScoreBySystem?: Partial<Record<QuizSystem, number>>;
 }
 
 // ===================== ANATOMİK VERİ TİPLERİ =====================
@@ -237,6 +263,8 @@ export type LayerPreset =
   | 'skeleton_only'
   | 'skeleton_and_muscles'
   | 'insertions_view'
+  | 'joints_view'
+  | 'nerves_view'
   | 'muscles_only';
 
 export type InsertionAttachmentType = 'origin' | 'insertion' | 'unknown';
@@ -259,7 +287,119 @@ export interface InsertionMappingSummary {
   uniqueCoreMusclesCovered: number;
 }
 
-export type AnatomyListTab = 'bones' | 'muscles';
+export type AnatomyListTab = 'bones' | 'muscles' | 'joints' | 'nerves';
+
+// ===================== EKLEM & BAĞ TİPLERİ (`joints.glb`) =====================
+
+export type JointRegion =
+  | 'shoulder'
+  | 'elbow_wrist'
+  | 'spine'
+  | 'hip_pelvis'
+  | 'knee'
+  | 'ankle_foot'
+  | 'head_thorax';
+
+export type JointStructureType =
+  | 'ligament'
+  | 'capsule'
+  | 'disc_meniscus'
+  | 'bursa';
+
+export interface JointRegionMeta {
+  id: JointRegion;
+  labelTr: string;
+  shortLabelTr: string;
+}
+
+export interface JointStructure {
+  id: string;
+  nameTr: string;
+  nameLa: string;
+  aliases?: string[];
+  jointRegion: JointRegion;
+  structureType: JointStructureType;
+  attachments: string;
+  stabilizedMotion: string;
+  clinicalRelevance: string;
+  relatedBoneIds: string[];
+}
+
+export interface JointMeshMatchResult {
+  matched: boolean;
+  jointId: string | null;
+  structureType: JointStructureType;
+  side: AnatomicalSide;
+  displayPartName: string;
+  rawMeshName: string;
+}
+
+export interface JointMappingSummary {
+  totalMeshes: number;
+  matchedCoreCount: number;
+  unmappedCount: number;
+  byType: Record<JointStructureType, number>;
+  uniqueCoreJointsCovered: number;
+}
+
+// ===================== PERİFERİK SİNİR & OMURİLİK TİPLERİ (`nerves.glb`) =====================
+
+export type NervePlexus =
+  | 'spinal_cord'
+  | 'cervical'
+  | 'brachial'
+  | 'lumbar'
+  | 'sacral'
+  | 'cranial_other';
+
+export type NerveFunctionalType = 'motor' | 'sensory' | 'mixed';
+
+export type NerveMeshMaterialKind = 'nerve' | 'ganglion' | 'spinal_cord';
+
+export interface NervePlexusMeta {
+  id: NervePlexus;
+  labelTr: string;
+  shortLabelTr: string;
+}
+
+export interface NerveStructure {
+  id: string;
+  nameTr: string;
+  nameLa: string;
+  aliases?: string[];
+  plexus: NervePlexus;
+  spinalRoots: string;
+  nerveType: NerveFunctionalType;
+  courseSummary: string;
+  innervatedMuscleIds: string[];
+  sensoryArea: string;
+  clinicalRelevance: string;
+}
+
+export interface NerveMeshMatchResult {
+  matched: boolean;
+  nerveId: string | null;
+  materialKind: NerveMeshMaterialKind;
+  side: AnatomicalSide;
+  displayPartName: string;
+  rawMeshName: string;
+}
+
+export interface NerveMappingSummary {
+  totalMeshes: number;
+  matchedCoreCount: number;
+  unmappedCount: number;
+  uniqueCoreNervesCovered: number;
+}
+
+// ===================== 3D ANATOMİK DÜZLEM VE EKSEN TİPLERİ =====================
+
+export interface AnatomicalPlanesState {
+  sagittal: boolean;
+  frontal: boolean;
+  transverse: boolean;
+  axes: boolean;
+}
 
 export interface MuscleRegionMeta {
   id: MuscleRegion;

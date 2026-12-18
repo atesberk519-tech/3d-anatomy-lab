@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -19,12 +19,28 @@ import {
   MUSCLE_REGION_MAP,
   searchMuscles,
 } from '../../data/muscles';
+import {
+  JOINTS_DATA,
+  JOINT_REGIONS,
+  JOINT_REGION_MAP,
+  searchJoints,
+} from '../../data/joints';
+import {
+  NERVES_DATA,
+  NERVE_PLEXUSES,
+  NERVE_PLEXUS_MAP,
+  searchNerves,
+} from '../../data/nerves';
+import { runUniversalSearch } from '../../utils/universalSearch';
 import { useViewerStore } from '../../store/useViewerStore';
 import { useProgressStore } from '../../store/useProgressStore';
 import type {
+  AnatomyListTab,
   BoneProgressFilter,
   BoneRegion,
+  JointRegion,
   MuscleRegion,
+  NervePlexus,
 } from '../../types/anatomy';
 
 interface BoneListPanelProps {
@@ -41,7 +57,7 @@ export function BoneListPanel({
   const activeListTab = useViewerStore((s) => s.activeListTab);
   const setActiveListTab = useViewerStore((s) => s.setActiveListTab);
 
-  // Kemik arama & filtre
+  // Kemik
   const searchQuery = useViewerStore((s) => s.searchQuery);
   const activeRegion = useViewerStore((s) => s.activeRegion);
   const progressFilter = useViewerStore((s) => s.progressFilter);
@@ -51,17 +67,39 @@ export function BoneListPanel({
   const setProgressFilter = useViewerStore((s) => s.setProgressFilter);
   const selectBoneFromList = useViewerStore((s) => s.selectBoneFromList);
 
-  // Kas arama & filtre
+  // Kas
   const muscleSearchQuery = useViewerStore((s) => s.muscleSearchQuery);
   const activeMuscleRegion = useViewerStore((s) => s.activeMuscleRegion);
   const muscleProgressFilter = useViewerStore((s) => s.muscleProgressFilter);
   const selectedMuscleId = useViewerStore((s) => s.selectedMuscleId);
   const setMuscleSearchQuery = useViewerStore((s) => s.setMuscleSearchQuery);
   const setActiveMuscleRegion = useViewerStore((s) => s.setActiveMuscleRegion);
-  const setMuscleProgressFilter = useViewerStore(
-    (s) => s.setMuscleProgressFilter,
-  );
+  const setMuscleProgressFilter = useViewerStore((s) => s.setMuscleProgressFilter);
   const selectMuscleFromList = useViewerStore((s) => s.selectMuscleFromList);
+
+  // Bağ & Eklem
+  const jointSearchQuery = useViewerStore((s) => s.jointSearchQuery);
+  const activeJointRegion = useViewerStore((s) => s.activeJointRegion);
+  const jointProgressFilter = useViewerStore((s) => s.jointProgressFilter);
+  const selectedJointId = useViewerStore((s) => s.selectedJointId);
+  const setJointSearchQuery = useViewerStore((s) => s.setJointSearchQuery);
+  const setActiveJointRegion = useViewerStore((s) => s.setActiveJointRegion);
+  const setJointProgressFilter = useViewerStore((s) => s.setJointProgressFilter);
+  const selectJointFromList = useViewerStore((s) => s.selectJointFromList);
+
+  // Sinir
+  const nerveSearchQuery = useViewerStore((s) => s.nerveSearchQuery);
+  const activeNervePlexus = useViewerStore((s) => s.activeNervePlexus);
+  const nerveProgressFilter = useViewerStore((s) => s.nerveProgressFilter);
+  const selectedNerveId = useViewerStore((s) => s.selectedNerveId);
+  const setNerveSearchQuery = useViewerStore((s) => s.setNerveSearchQuery);
+  const setActiveNervePlexus = useViewerStore((s) => s.setActiveNervePlexus);
+  const setNerveProgressFilter = useViewerStore((s) => s.setNerveProgressFilter);
+  const selectNerveFromList = useViewerStore((s) => s.selectNerveFromList);
+  const landmarks = useViewerStore((s) => s.landmarks);
+  const selectUniversalEntity = useViewerStore((s) => s.selectUniversalEntity);
+
+  const [universalQuery, setUniversalQuery] = useState('');
 
   // İlerleme verileri
   const studiedBoneIds = useProgressStore((s) => s.studiedBoneIds);
@@ -69,163 +107,161 @@ export function BoneListPanel({
   const wrongBoneIds = useProgressStore((s) => s.wrongBoneIds);
   const studiedMuscleIds = useProgressStore((s) => s.studiedMuscleIds);
   const starredMuscleIds = useProgressStore((s) => s.starredMuscleIds);
+  const studiedJointIds = useProgressStore((s) => s.studiedJointIds);
+  const starredJointIds = useProgressStore((s) => s.starredJointIds);
+  const studiedNerveIds = useProgressStore((s) => s.studiedNerveIds);
+  const starredNerveIds = useProgressStore((s) => s.starredNerveIds);
 
   const studiedBoneSet = useMemo(() => new Set(studiedBoneIds), [studiedBoneIds]);
   const starredBoneSet = useMemo(() => new Set(starredBoneIds), [starredBoneIds]);
   const wrongBoneSet = useMemo(() => new Set(wrongBoneIds), [wrongBoneIds]);
-
-  const studiedMuscleSet = useMemo(
-    () => new Set(studiedMuscleIds),
-    [studiedMuscleIds],
-  );
-  const starredMuscleSet = useMemo(
-    () => new Set(starredMuscleIds),
-    [starredMuscleIds],
-  );
-
-  const boneRegionCounts = useMemo(() => {
-    const counts: Record<BoneRegion, number> = {
-      cranium: 0,
-      spine: 0,
-      thorax: 0,
-      shoulder_girdle: 0,
-      upper_limb: 0,
-      pelvis: 0,
-      lower_limb: 0,
-    };
-    for (const bone of BONES_DATA) counts[bone.region] += 1;
-    return counts;
-  }, []);
-
-  const muscleRegionCounts = useMemo(() => {
-    const counts: Record<MuscleRegion, number> = {
-      head_neck: 0,
-      back: 0,
-      thorax: 0,
-      abdomen: 0,
-      shoulder: 0,
-      arm: 0,
-      forearm: 0,
-      hand: 0,
-      hip_gluteal: 0,
-      thigh: 0,
-      leg: 0,
-      foot: 0,
-    };
-    for (const muscle of MUSCLES_DATA) counts[muscle.region] += 1;
-    return counts;
-  }, []);
+  const studiedMuscleSet = useMemo(() => new Set(studiedMuscleIds), [studiedMuscleIds]);
+  const starredMuscleSet = useMemo(() => new Set(starredMuscleIds), [starredMuscleIds]);
+  const studiedJointSet = useMemo(() => new Set(studiedJointIds), [studiedJointIds]);
+  const starredJointSet = useMemo(() => new Set(starredJointIds), [starredJointIds]);
+  const studiedNerveSet = useMemo(() => new Set(studiedNerveIds), [studiedNerveIds]);
+  const starredNerveSet = useMemo(() => new Set(starredNerveIds), [starredNerveIds]);
 
   const filteredBones = useMemo(() => {
     const base = searchBones(searchQuery, activeRegion);
-    if (progressFilter === 'all') return base;
-    if (progressFilter === 'starred') {
-      return base.filter((b) => starredBoneSet.has(b.id));
-    }
-    if (progressFilter === 'unstudied') {
-      return base.filter((b) => !studiedBoneSet.has(b.id));
-    }
-    return base.filter((b) => wrongBoneSet.has(b.id));
-  }, [
-    searchQuery,
-    activeRegion,
-    progressFilter,
-    starredBoneSet,
-    studiedBoneSet,
-    wrongBoneSet,
-  ]);
+    if (progressFilter === 'starred') return base.filter((b) => starredBoneSet.has(b.id));
+    if (progressFilter === 'unstudied') return base.filter((b) => !studiedBoneSet.has(b.id));
+    if (progressFilter === 'wrong') return base.filter((b) => wrongBoneSet.has(b.id));
+    return base;
+  }, [searchQuery, activeRegion, progressFilter, starredBoneSet, studiedBoneSet, wrongBoneSet]);
 
   const filteredMuscles = useMemo(() => {
     const base = searchMuscles(muscleSearchQuery, activeMuscleRegion);
-    if (muscleProgressFilter === 'all') return base;
-    if (muscleProgressFilter === 'starred') {
-      return base.filter((m) => starredMuscleSet.has(m.id));
-    }
-    return base.filter((m) => !studiedMuscleSet.has(m.id));
-  }, [
-    muscleSearchQuery,
-    activeMuscleRegion,
-    muscleProgressFilter,
-    starredMuscleSet,
-    studiedMuscleSet,
-  ]);
+    if (muscleProgressFilter === 'starred') return base.filter((m) => starredMuscleSet.has(m.id));
+    if (muscleProgressFilter === 'unstudied') return base.filter((m) => !studiedMuscleSet.has(m.id));
+    return base;
+  }, [muscleSearchQuery, activeMuscleRegion, muscleProgressFilter, starredMuscleSet, studiedMuscleSet]);
 
-  const isBonesTab = activeListTab === 'bones';
-  const studiedCount = isBonesTab
-    ? studiedBoneIds.length
-    : studiedMuscleIds.length;
-  const totalCount = isBonesTab ? BONES_DATA.length : MUSCLES_DATA.length;
-  const studiedPercent = Math.round((studiedCount / totalCount) * 100);
+  const filteredJoints = useMemo(() => {
+    const base = searchJoints(jointSearchQuery, activeJointRegion);
+    if (jointProgressFilter === 'starred') return base.filter((j) => starredJointSet.has(j.id));
+    if (jointProgressFilter === 'unstudied') return base.filter((j) => !studiedJointSet.has(j.id));
+    return base;
+  }, [jointSearchQuery, activeJointRegion, jointProgressFilter, starredJointSet, studiedJointSet]);
 
-  const boneProgressItems: Array<{
-    id: BoneProgressFilter;
+  const filteredNerves = useMemo(() => {
+    const base = searchNerves(nerveSearchQuery, activeNervePlexus);
+    if (nerveProgressFilter === 'starred') return base.filter((n) => starredNerveSet.has(n.id));
+    if (nerveProgressFilter === 'unstudied') return base.filter((n) => !studiedNerveSet.has(n.id));
+    return base;
+  }, [nerveSearchQuery, activeNervePlexus, nerveProgressFilter, starredNerveSet, studiedNerveSet]);
+
+  const universalResults = useMemo(
+    () => runUniversalSearch(universalQuery, landmarks, 45),
+    [universalQuery, landmarks],
+  );
+  const isUniversalSearching = universalQuery.trim().length > 0;
+
+  const tabMeta: Array<{
+    id: AnatomyListTab;
     label: string;
     count: number;
+    activeClass: string;
   }> = [
+    { id: 'bones', label: 'Kemikler', count: BONES_DATA.length, activeClass: 'bg-sky-600 text-white' },
+    { id: 'muscles', label: 'Kaslar', count: MUSCLES_DATA.length, activeClass: 'bg-rose-600 text-white' },
+    { id: 'joints', label: 'Bağlar', count: JOINTS_DATA.length, activeClass: 'bg-teal-600 text-white' },
+    { id: 'nerves', label: 'Sinirler', count: NERVES_DATA.length, activeClass: 'bg-amber-500 text-slate-950' },
+  ];
+
+  const progressSummary = (() => {
+    if (activeListTab === 'bones') {
+      return {
+        label: 'İskelet İlerlemesi',
+        studied: studiedBoneIds.length,
+        total: BONES_DATA.length,
+      };
+    }
+    if (activeListTab === 'muscles') {
+      return {
+        label: 'Kas İlerlemesi',
+        studied: studiedMuscleIds.length,
+        total: MUSCLES_DATA.length,
+      };
+    }
+    if (activeListTab === 'joints') {
+      return {
+        label: 'Eklem & Bağ İlerlemesi',
+        studied: studiedJointIds.length,
+        total: JOINTS_DATA.length,
+      };
+    }
+    return {
+      label: 'Sinir İlerlemesi',
+      studied: studiedNerveIds.length,
+      total: NERVES_DATA.length,
+    };
+  })();
+
+  const studiedPercent = Math.round(
+    (progressSummary.studied / Math.max(1, progressSummary.total)) * 100,
+  );
+
+  const currentSearch =
+    activeListTab === 'bones'
+      ? searchQuery
+      : activeListTab === 'muscles'
+        ? muscleSearchQuery
+        : activeListTab === 'joints'
+          ? jointSearchQuery
+          : nerveSearchQuery;
+
+  const setCurrentSearch = (val: string) => {
+    if (activeListTab === 'bones') setSearchQuery(val);
+    else if (activeListTab === 'muscles') setMuscleSearchQuery(val);
+    else if (activeListTab === 'joints') setJointSearchQuery(val);
+    else setNerveSearchQuery(val);
+  };
+
+  const boneProgressItems: Array<{ id: BoneProgressFilter; label: string; count: number }> = [
     { id: 'all', label: 'Tümü', count: BONES_DATA.length },
     { id: 'starred', label: 'Yıldızlı', count: starredBoneIds.length },
-    {
-      id: 'unstudied',
-      label: 'Çalışılmadı',
-      count: BONES_DATA.length - studiedBoneIds.length,
-    },
+    { id: 'unstudied', label: 'Çalışılmadı', count: BONES_DATA.length - studiedBoneIds.length },
     { id: 'wrong', label: 'Yanlışlarım', count: wrongBoneIds.length },
   ];
 
-  const muscleProgressItems: Array<{
-    id: 'all' | 'starred' | 'unstudied';
-    label: string;
-    count: number;
-  }> = [
-    { id: 'all', label: 'Tümü', count: MUSCLES_DATA.length },
-    { id: 'starred', label: 'Yıldızlı', count: starredMuscleIds.length },
-    {
-      id: 'unstudied',
-      label: 'Çalışılmadı',
-      count: MUSCLES_DATA.length - studiedMuscleIds.length,
-    },
-  ];
+  const simpleProgressItems = (total: number, starred: number, studied: number) =>
+    [
+      { id: 'all' as const, label: 'Tümü', count: total },
+      { id: 'starred' as const, label: 'Yıldızlı', count: starred },
+      { id: 'unstudied' as const, label: 'Çalışılmadı', count: total - studied },
+    ];
 
   return (
     <aside
       aria-label="Anatomi yapıları listesi"
       className="flex h-full w-full flex-col bg-slate-950/95 text-slate-100"
     >
-      {/* Üst bölüm: Kemikler / Kaslar sekmeleri + Arama + Filtreler */}
       <div className="shrink-0 border-b border-white/10 p-3">
         <div className="flex items-center justify-between gap-2">
-          {/* Sistem Sekme Seçici */}
+          {/* 4 Sekmeli Yatay Kaydırılabilir Sistem Seçici */}
           <div
             role="tablist"
             aria-label="Anatomi sistemi seçimi"
-            className="grid flex-1 grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-slate-900/90 p-1"
+            className="flex min-w-0 flex-1 gap-1 overflow-x-auto rounded-xl border border-white/10 bg-slate-900/90 p-1"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={isBonesTab}
-              onClick={() => setActiveListTab('bones')}
-              className={`min-h-8 rounded-lg px-2 text-xs font-semibold transition-colors ${
-                isBonesTab
-                  ? 'bg-sky-600 text-white'
-                  : 'text-slate-400 hover:text-slate-100'
-              }`}
-            >
-              Kemikler ({BONES_DATA.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={!isBonesTab}
-              onClick={() => setActiveListTab('muscles')}
-              className={`min-h-8 rounded-lg px-2 text-xs font-semibold transition-colors ${
-                !isBonesTab
-                  ? 'bg-rose-600 text-white'
-                  : 'text-slate-400 hover:text-slate-100'
-              }`}
-            >
-              Kaslar ({MUSCLES_DATA.length})
-            </button>
+            {tabMeta.map((tab) => {
+              const active = activeListTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveListTab(tab.id)}
+                  className={`min-h-8 shrink-0 flex-1 rounded-lg px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                    active ? tab.activeClass : 'text-slate-400 hover:text-slate-100'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
 
           {showCloseButton && onClose && (
@@ -233,21 +269,19 @@ export function BoneListPanel({
               type="button"
               onClick={onClose}
               aria-label="Anatomi listesini kapat"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-300 transition-colors hover:bg-slate-800 hover:text-white"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-slate-900 text-slate-300 transition-colors hover:bg-slate-800 hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>
           )}
         </div>
 
-        {/* İlerleme çubuğu */}
+        {/* İlerleme Çubuğu */}
         <div className="mt-2.5">
           <div className="flex items-center justify-between text-[11px]">
-            <span className="text-slate-400">
-              {isBonesTab ? 'İskelet İlerlemesi' : 'Kas İlerlemesi'}
-            </span>
+            <span className="text-slate-400">{progressSummary.label}</span>
             <span className="font-medium text-emerald-300">
-              {studiedCount} / {totalCount} çalışıldı
+              {progressSummary.studied} / {progressSummary.total} çalışıldı
             </span>
           </div>
           <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
@@ -258,300 +292,393 @@ export function BoneListPanel({
           </div>
         </div>
 
-        {/* Arama girişi */}
+        {/* Evrensel Arama Kutusu (Tüm Sistemler: Kemik, Kas, Bağ, Sinir, Palpasyon) */}
         <div className="relative mt-2.5">
           <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
+            id="anatomy-universal-search"
             type="search"
-            value={isBonesTab ? searchQuery : muscleSearchQuery}
-            onChange={(e) =>
-              isBonesTab
-                ? setSearchQuery(e.target.value)
-                : setMuscleSearchQuery(e.target.value)
-            }
-            placeholder={
-              isBonesTab
-                ? 'Kemik ara (ör. femur, uyluk)'
-                : 'Kas ara (ör. deltoid, pazı, gluteus)'
-            }
-            aria-label={isBonesTab ? 'Kemik ara' : 'Kas ara'}
-            className="h-10 w-full rounded-xl border border-slate-700/80 bg-slate-900 pr-9 pl-9 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+            value={universalQuery}
+            onChange={(e) => {
+              setUniversalQuery(e.target.value);
+              setCurrentSearch('');
+            }}
+            placeholder="Tüm sistemlerde ara (ACL, SIAS, siyatik, femur...)"
+            aria-label="Tüm anatomi sistemlerinde ara"
+            className="h-10 w-full rounded-xl border border-white/10 bg-slate-900 pr-9 pl-9 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500/70 focus:outline-none sm:text-[13px]"
           />
-          {(isBonesTab ? searchQuery : muscleSearchQuery) && (
+          {(universalQuery || currentSearch) && (
             <button
               type="button"
-              onClick={() =>
-                isBonesTab ? setSearchQuery('') : setMuscleSearchQuery('')
-              }
+              onClick={() => {
+                setUniversalQuery('');
+                setCurrentSearch('');
+              }}
               aria-label="Aramayı temizle"
-              className="absolute top-1/2 right-1.5 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+              className="absolute top-1/2 right-1.5 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white"
             >
-              <X className="h-4 w-4" />
+              <X className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
 
-        {/* Çalışma Durumu Filtreleri */}
-        {isBonesTab ? (
-          <div
-            role="group"
-            aria-label="Kemik çalışma durumu filtreleri"
-            className="mt-2 grid grid-cols-4 gap-1"
-          >
-            {boneProgressItems.map((item) => {
+        {/* Durum Filtreleri */}
+        <div className="mt-2 flex flex-wrap gap-1">
+          {activeListTab === 'bones' &&
+            boneProgressItems.map((item) => {
               const active = progressFilter === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => setProgressFilter(item.id)}
-                  aria-pressed={active}
-                  className={`flex min-h-8 flex-col items-center justify-center rounded-lg border px-1 py-1 text-[10px] font-medium transition-colors ${
+                  className={`min-h-7 rounded-lg border px-2 text-[11px] font-medium transition-colors ${
                     active
-                      ? item.id === 'starred'
-                        ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
-                        : item.id === 'wrong'
-                          ? 'border-rose-500/60 bg-rose-500/20 text-rose-200'
-                          : 'border-sky-500/60 bg-sky-600/25 text-sky-100'
-                      : 'border-slate-800 bg-slate-900/80 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                      ? 'border-sky-500/70 bg-sky-500/20 text-sky-100'
+                      : 'border-white/10 bg-slate-900/75 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
                   }`}
                 >
-                  <span className="truncate">{item.label}</span>
-                  <span className="text-[9px] opacity-80">{item.count}</span>
+                  {item.label} ({item.count})
                 </button>
               );
             })}
-          </div>
-        ) : (
-          <div
-            role="group"
-            aria-label="Kas çalışma durumu filtreleri"
-            className="mt-2 grid grid-cols-3 gap-1"
-          >
-            {muscleProgressItems.map((item) => {
+
+          {activeListTab === 'muscles' &&
+            simpleProgressItems(
+              MUSCLES_DATA.length,
+              starredMuscleIds.length,
+              studiedMuscleIds.length,
+            ).map((item) => {
               const active = muscleProgressFilter === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => setMuscleProgressFilter(item.id)}
-                  aria-pressed={active}
-                  className={`flex min-h-8 flex-col items-center justify-center rounded-lg border px-1 py-1 text-[10px] font-medium transition-colors ${
+                  className={`min-h-7 rounded-lg border px-2 text-[11px] font-medium transition-colors ${
                     active
-                      ? item.id === 'starred'
-                        ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
-                        : 'border-rose-500/60 bg-rose-600/25 text-rose-100'
-                      : 'border-slate-800 bg-slate-900/80 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                      ? 'border-rose-500/70 bg-rose-500/20 text-rose-100'
+                      : 'border-white/10 bg-slate-900/75 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
                   }`}
                 >
-                  <span className="truncate">{item.label}</span>
-                  <span className="text-[9px] opacity-80">{item.count}</span>
+                  {item.label} ({item.count})
                 </button>
               );
             })}
-          </div>
-        )}
 
-        {/* Bölgesel Filtreler (Kemik: 7 bölge / Kas: 12 bölge) */}
-        {isBonesTab ? (
-          <div
-            role="group"
-            aria-label="Kemik bölge filtreleri"
-            className="mt-2 flex flex-wrap gap-1"
-          >
-            <button
-              type="button"
-              onClick={() => setActiveRegion('all')}
-              aria-pressed={activeRegion === 'all'}
-              className={`inline-flex min-h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-medium transition-colors ${
-                activeRegion === 'all'
-                  ? 'bg-sky-600 text-white'
-                  : 'border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white'
-              }`}
-            >
-              <span>Tümü</span>
-              <span className="text-[10px] opacity-75">{BONES_DATA.length}</span>
-            </button>
-
-            {BONE_REGIONS.map((region) => {
-              const active = activeRegion === region.id;
+          {activeListTab === 'joints' &&
+            simpleProgressItems(
+              JOINTS_DATA.length,
+              starredJointIds.length,
+              studiedJointIds.length,
+            ).map((item) => {
+              const active = jointProgressFilter === item.id;
               return (
                 <button
-                  key={region.id}
+                  key={item.id}
                   type="button"
-                  onClick={() => setActiveRegion(region.id)}
-                  aria-pressed={active}
-                  title={region.labelTr}
-                  className={`inline-flex min-h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-medium transition-colors ${
+                  onClick={() => setJointProgressFilter(item.id)}
+                  className={`min-h-7 rounded-lg border px-2 text-[11px] font-medium transition-colors ${
                     active
-                      ? 'bg-sky-600 text-white'
-                      : 'border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white'
+                      ? 'border-teal-500/70 bg-teal-500/20 text-teal-100'
+                      : 'border-white/10 bg-slate-900/75 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
                   }`}
                 >
-                  <span>{region.shortLabelTr}</span>
-                  <span className="text-[10px] opacity-75">
-                    {boneRegionCounts[region.id]}
-                  </span>
+                  {item.label} ({item.count})
                 </button>
               );
             })}
-          </div>
-        ) : (
-          <div
-            role="group"
-            aria-label="Kas bölge filtreleri"
-            className="mt-2 flex flex-wrap gap-1"
-          >
-            <button
-              type="button"
-              onClick={() => setActiveMuscleRegion('all')}
-              aria-pressed={activeMuscleRegion === 'all'}
-              className={`inline-flex min-h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-medium transition-colors ${
-                activeMuscleRegion === 'all'
-                  ? 'bg-rose-600 text-white'
-                  : 'border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white'
-              }`}
-            >
-              <span>Tümü</span>
-              <span className="text-[10px] opacity-75">{MUSCLES_DATA.length}</span>
-            </button>
 
-            {MUSCLE_REGIONS.map((region) => {
-              const active = activeMuscleRegion === region.id;
+          {activeListTab === 'nerves' &&
+            simpleProgressItems(
+              NERVES_DATA.length,
+              starredNerveIds.length,
+              studiedNerveIds.length,
+            ).map((item) => {
+              const active = nerveProgressFilter === item.id;
               return (
                 <button
-                  key={region.id}
+                  key={item.id}
                   type="button"
-                  onClick={() => setActiveMuscleRegion(region.id)}
-                  aria-pressed={active}
-                  title={region.labelTr}
-                  className={`inline-flex min-h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-medium transition-colors ${
+                  onClick={() => setNerveProgressFilter(item.id)}
+                  className={`min-h-7 rounded-lg border px-2 text-[11px] font-medium transition-colors ${
                     active
-                      ? 'bg-rose-600 text-white'
-                      : 'border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white'
+                      ? 'border-amber-400/70 bg-amber-500/20 text-amber-100'
+                      : 'border-white/10 bg-slate-900/75 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
                   }`}
                 >
-                  <span>{region.shortLabelTr}</span>
-                  <span className="text-[10px] opacity-75">
-                    {muscleRegionCounts[region.id]}
-                  </span>
+                  {item.label} ({item.count})
                 </button>
               );
             })}
-          </div>
-        )}
-      </div>
+        </div>
 
-      {/* Kaydırılabilir liste */}
-      <div className="panel-scroll min-h-0 flex-1 overflow-y-auto p-2">
-        {isBonesTab ? (
-          filteredBones.length === 0 ? (
-            <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-center">
-              <p className="text-xs font-medium text-slate-300">
-                Seçili filtreyle eşleşen kemik bulunamadı.
-              </p>
+        {/* Bölge / Pleksus Filtreleri */}
+        <div className="mt-2 flex flex-wrap gap-1">
+          {activeListTab === 'bones' && (
+            <>
               <button
                 type="button"
-                onClick={() => {
-                  setSearchQuery('');
-                  setActiveRegion('all');
-                  setProgressFilter('all');
-                }}
-                className="mt-2.5 inline-flex min-h-9 items-center rounded-lg border border-slate-700 bg-slate-800 px-3 text-xs font-medium text-slate-200 hover:bg-slate-700"
+                onClick={() => setActiveRegion('all')}
+                className={`min-h-7 rounded-lg border px-2 text-[11px] font-medium ${
+                  activeRegion === 'all'
+                    ? 'border-sky-500 bg-sky-600 text-white'
+                    : 'border-white/10 bg-slate-900/75 text-slate-300 hover:bg-slate-800'
+                }`}
               >
-                Filtreleri Sıfırla
+                Tümü
               </button>
+              {BONE_REGIONS.map((reg) => (
+                <button
+                  key={reg.id}
+                  type="button"
+                  onClick={() => setActiveRegion(reg.id as BoneRegion)}
+                  className={`min-h-7 rounded-lg border px-2 text-[11px] font-medium ${
+                    activeRegion === reg.id
+                      ? 'border-sky-500 bg-sky-600 text-white'
+                      : 'border-white/10 bg-slate-900/75 text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  {reg.shortLabelTr}
+                </button>
+              ))}
+            </>
+          )}
+
+          {activeListTab === 'muscles' && (
+            <>
+              <button
+                type="button"
+                onClick={() => setActiveMuscleRegion('all')}
+                className={`min-h-7 rounded-lg border px-2 text-[11px] font-medium ${
+                  activeMuscleRegion === 'all'
+                    ? 'border-rose-500 bg-rose-600 text-white'
+                    : 'border-white/10 bg-slate-900/75 text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                Tümü
+              </button>
+              {MUSCLE_REGIONS.map((reg) => (
+                <button
+                  key={reg.id}
+                  type="button"
+                  onClick={() => setActiveMuscleRegion(reg.id as MuscleRegion)}
+                  className={`min-h-7 rounded-lg border px-2 text-[11px] font-medium ${
+                    activeMuscleRegion === reg.id
+                      ? 'border-rose-500 bg-rose-600 text-white'
+                      : 'border-white/10 bg-slate-900/75 text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  {reg.shortLabelTr}
+                </button>
+              ))}
+            </>
+          )}
+
+          {activeListTab === 'joints' && (
+            <>
+              <button
+                type="button"
+                onClick={() => setActiveJointRegion('all')}
+                className={`min-h-7 rounded-lg border px-2 text-[11px] font-medium ${
+                  activeJointRegion === 'all'
+                    ? 'border-teal-500 bg-teal-600 text-white'
+                    : 'border-white/10 bg-slate-900/75 text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                Tümü
+              </button>
+              {JOINT_REGIONS.map((reg) => (
+                <button
+                  key={reg.id}
+                  type="button"
+                  onClick={() => setActiveJointRegion(reg.id as JointRegion)}
+                  className={`min-h-7 rounded-lg border px-2 text-[11px] font-medium ${
+                    activeJointRegion === reg.id
+                      ? 'border-teal-500 bg-teal-600 text-white'
+                      : 'border-white/10 bg-slate-900/75 text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  {reg.shortLabelTr}
+                </button>
+              ))}
+            </>
+          )}
+
+          {activeListTab === 'nerves' && (
+            <>
+              <button
+                type="button"
+                onClick={() => setActiveNervePlexus('all')}
+                className={`min-h-7 rounded-lg border px-2 text-[11px] font-medium ${
+                  activeNervePlexus === 'all'
+                    ? 'border-amber-400 bg-amber-500 text-slate-950'
+                    : 'border-white/10 bg-slate-900/75 text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                Tümü
+              </button>
+              {NERVE_PLEXUSES.map((plx) => (
+                <button
+                  key={plx.id}
+                  type="button"
+                  onClick={() => setActiveNervePlexus(plx.id as NervePlexus)}
+                  className={`min-h-7 rounded-lg border px-2 text-[11px] font-medium ${
+                    activeNervePlexus === plx.id
+                      ? 'border-amber-400 bg-amber-500 text-slate-950'
+                      : 'border-white/10 bg-slate-900/75 text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  {plx.shortLabelTr}
+                </button>
+              ))}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Kaydırılabilir Liste (Evrensel Arama Sonuçları veya Aktif Sekme) */}
+      <div className="panel-scroll min-h-0 flex-1 overflow-y-auto p-2">
+        {isUniversalSearching ? (
+          universalResults.length === 0 ? (
+            <div className="rounded-xl border border-white/10 bg-slate-900/60 p-4 text-center text-xs text-slate-400">
+              “{universalQuery}” için eşleşen yapı bulunamadı.
             </div>
           ) : (
-            <ul className="space-y-1">
-              {filteredBones.map((bone) => {
-                const isSelected = selectedBoneId === bone.id;
-                const studied = studiedBoneSet.has(bone.id);
-                const starred = starredBoneSet.has(bone.id);
-                const wrong = wrongBoneSet.has(bone.id);
+            <div className="space-y-1">
+              <p className="px-2 pb-1 text-[11px] text-slate-400">
+                Tüm sistemlerde <strong>{universalResults.length}</strong> sonuç
+              </p>
+              <ul className="space-y-1">
+                {universalResults.map((item) => {
+                  const badgeClass =
+                    item.kind === 'bone'
+                      ? 'border-sky-500/40 bg-sky-500/15 text-sky-200'
+                      : item.kind === 'muscle'
+                        ? 'border-rose-500/40 bg-rose-500/15 text-rose-200'
+                        : item.kind === 'joint'
+                          ? 'border-teal-500/40 bg-teal-500/15 text-teal-200'
+                          : item.kind === 'nerve'
+                            ? 'border-amber-400/45 bg-amber-500/15 text-amber-200'
+                            : 'border-indigo-400/45 bg-indigo-500/15 text-indigo-200';
 
-                return (
-                  <li key={bone.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        selectBoneFromList(bone.id);
-                        onSelectBone?.();
-                      }}
-                      aria-current={isSelected ? 'true' : undefined}
-                      className={`flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${
-                        isSelected
-                          ? 'border-sky-500/50 bg-sky-500/15 text-white'
-                          : 'border-transparent bg-slate-900/50 text-slate-200 hover:border-slate-800 hover:bg-slate-900'
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">
-                          {bone.nameTr}
-                        </span>
-                        <div className="mt-0.5 flex items-center gap-1.5 text-[11px]">
-                          <span className="truncate italic text-slate-400">
-                            {bone.nameLa}
-                          </span>
-                          <span className="text-slate-600">·</span>
-                          <span className="shrink-0 text-slate-500">
-                            {BONE_REGION_MAP[bone.region].shortLabelTr}
-                          </span>
+                  const isStudiedItem =
+                    item.kind === 'bone'
+                      ? studiedBoneSet.has(item.id)
+                      : item.kind === 'muscle'
+                        ? studiedMuscleSet.has(item.id)
+                        : item.kind === 'joint'
+                          ? studiedJointSet.has(item.id)
+                          : item.kind === 'nerve'
+                            ? studiedNerveSet.has(item.id)
+                            : false;
+
+                  const isStarredItem =
+                    item.kind === 'bone'
+                      ? starredBoneSet.has(item.id)
+                      : item.kind === 'muscle'
+                        ? starredMuscleSet.has(item.id)
+                        : item.kind === 'joint'
+                          ? starredJointSet.has(item.id)
+                          : item.kind === 'nerve'
+                            ? starredNerveSet.has(item.id)
+                            : false;
+
+                  return (
+                    <li key={item.key}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          selectUniversalEntity({
+                            kind: item.kind,
+                            id: item.id,
+                            landmark: item.landmark,
+                          });
+                          setUniversalQuery('');
+                          onSelectBone?.();
+                        }}
+                        className="flex min-h-[52px] w-full items-center justify-between gap-2 rounded-xl border border-transparent bg-slate-900/55 px-3 py-2 text-left text-slate-200 transition-colors hover:border-white/12 hover:bg-slate-900"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`shrink-0 rounded border px-1.5 py-0.5 text-[9.5px] font-semibold ${badgeClass}`}
+                            >
+                              {item.badgeLabel}
+                            </span>
+                            <p className="truncate text-xs font-semibold text-slate-100">
+                              {item.titleTr}
+                            </p>
+                            {isStudiedItem && (
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                            )}
+                            {isStarredItem && (
+                              <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />
+                            )}
+                          </div>
+                          <p className="mt-0.5 truncate text-[11px] italic text-slate-400">
+                            {item.subtitleLa}
+                          </p>
                         </div>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-1">
-                        {studied && (
-                          <span title="Çalışıldı" aria-label="Çalışıldı">
-                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                          </span>
-                        )}
-                        {starred && (
-                          <span title="Yıldızlı" aria-label="Yıldızlı">
-                            <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                          </span>
-                        )}
-                        {wrong && (
-                          <span title="Tekrar gerekli" aria-label="Tekrar gerekli">
-                            <AlertCircle className="h-3.5 w-3.5 text-rose-400" />
-                          </span>
-                        )}
-                        <ChevronRight
-                          className={`h-4 w-4 ${
-                            isSelected ? 'text-sky-400' : 'text-slate-600'
-                          }`}
-                        />
-                      </div>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           )
-        ) : filteredMuscles.length === 0 ? (
-          <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-center">
-            <p className="text-xs font-medium text-slate-300">
-              Seçili filtreyle eşleşen kas bulunamadı.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setMuscleSearchQuery('');
-                setActiveMuscleRegion('all');
-                setMuscleProgressFilter('all');
-              }}
-              className="mt-2.5 inline-flex min-h-9 items-center rounded-lg border border-slate-700 bg-slate-800 px-3 text-xs font-medium text-slate-200 hover:bg-slate-700"
-            >
-              Filtreleri Sıfırla
-            </button>
-          </div>
         ) : (
+          <>
+        {activeListTab === 'bones' && (
+          <ul className="space-y-1">
+            {filteredBones.map((bone) => {
+              const isSelected = selectedBoneId === bone.id;
+              return (
+                <li key={bone.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      selectBoneFromList(bone.id);
+                      onSelectBone?.();
+                    }}
+                    className={`flex min-h-[52px] w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${
+                      isSelected
+                        ? 'border-sky-500/70 bg-sky-500/15 text-white'
+                        : 'border-transparent bg-slate-900/45 text-slate-200 hover:border-white/10 hover:bg-slate-900/90'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-xs font-semibold sm:text-[13px]">
+                          {bone.nameTr}
+                        </p>
+                        {studiedBoneSet.has(bone.id) && (
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                        )}
+                        {starredBoneSet.has(bone.id) && (
+                          <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />
+                        )}
+                        {wrongBoneSet.has(bone.id) && (
+                          <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+                        )}
+                      </div>
+                      <p className="truncate text-[11px] italic text-slate-400">
+                        {bone.nameLa} · {BONE_REGION_MAP[bone.region].shortLabelTr}
+                      </p>
+                    </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {activeListTab === 'muscles' && (
           <ul className="space-y-1">
             {filteredMuscles.map((muscle) => {
               const isSelected = selectedMuscleId === muscle.id;
-              const studied = studiedMuscleSet.has(muscle.id);
-              const starred = starredMuscleSet.has(muscle.id);
-
               return (
                 <li key={muscle.id}>
                   <button
@@ -560,50 +687,122 @@ export function BoneListPanel({
                       selectMuscleFromList(muscle.id);
                       onSelectBone?.();
                     }}
-                    aria-current={isSelected ? 'true' : undefined}
-                    className={`flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${
+                    className={`flex min-h-[52px] w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${
                       isSelected
-                        ? 'border-rose-500/50 bg-rose-500/15 text-white'
-                        : 'border-transparent bg-slate-900/50 text-slate-200 hover:border-slate-800 hover:bg-slate-900'
+                        ? 'border-rose-500/70 bg-rose-500/15 text-white'
+                        : 'border-transparent bg-slate-900/45 text-slate-200 hover:border-white/10 hover:bg-slate-900/90'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">
-                        {muscle.nameTr}
-                      </span>
-                      <div className="mt-0.5 flex items-center gap-1.5 text-[11px]">
-                        <span className="truncate italic text-slate-400">
-                          {muscle.nameLa}
-                        </span>
-                        <span className="text-slate-600">·</span>
-                        <span className="shrink-0 text-slate-500">
-                          {MUSCLE_REGION_MAP[muscle.region].shortLabelTr}
-                        </span>
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-xs font-semibold sm:text-[13px]">
+                          {muscle.nameTr}
+                        </p>
+                        {studiedMuscleSet.has(muscle.id) && (
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                        )}
+                        {starredMuscleSet.has(muscle.id) && (
+                          <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />
+                        )}
                       </div>
+                      <p className="truncate text-[11px] italic text-slate-400">
+                        {muscle.nameLa} · {MUSCLE_REGION_MAP[muscle.region].shortLabelTr}
+                      </p>
                     </div>
-
-                    <div className="flex shrink-0 items-center gap-1">
-                      {studied && (
-                        <span title="Çalışıldı" aria-label="Çalışıldı">
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                        </span>
-                      )}
-                      {starred && (
-                        <span title="Yıldızlı" aria-label="Yıldızlı">
-                          <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                        </span>
-                      )}
-                      <ChevronRight
-                        className={`h-4 w-4 ${
-                          isSelected ? 'text-rose-400' : 'text-slate-600'
-                        }`}
-                      />
-                    </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
                   </button>
                 </li>
               );
             })}
           </ul>
+        )}
+
+        {activeListTab === 'joints' && (
+          <ul className="space-y-1">
+            {filteredJoints.map((joint) => {
+              const isSelected = selectedJointId === joint.id;
+              return (
+                <li key={joint.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      selectJointFromList(joint.id);
+                      onSelectBone?.();
+                    }}
+                    className={`flex min-h-[52px] w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${
+                      isSelected
+                        ? 'border-teal-500/70 bg-teal-500/15 text-white'
+                        : 'border-transparent bg-slate-900/45 text-slate-200 hover:border-white/10 hover:bg-slate-900/90'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-xs font-semibold sm:text-[13px]">
+                          {joint.nameTr}
+                        </p>
+                        {studiedJointSet.has(joint.id) && (
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                        )}
+                        {starredJointSet.has(joint.id) && (
+                          <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />
+                        )}
+                      </div>
+                      <p className="truncate text-[11px] italic text-slate-400">
+                        {joint.nameLa} · {JOINT_REGION_MAP[joint.jointRegion].shortLabelTr}
+                      </p>
+                    </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {activeListTab === 'nerves' && (
+          <ul className="space-y-1">
+            {filteredNerves.map((nerve) => {
+              const isSelected = selectedNerveId === nerve.id;
+              return (
+                <li key={nerve.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      selectNerveFromList(nerve.id);
+                      onSelectBone?.();
+                    }}
+                    className={`flex min-h-[52px] w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${
+                      isSelected
+                        ? 'border-amber-400/70 bg-amber-500/15 text-white'
+                        : 'border-transparent bg-slate-900/45 text-slate-200 hover:border-white/10 hover:bg-slate-900/90'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-xs font-semibold sm:text-[13px]">
+                          {nerve.nameTr}
+                        </p>
+                        {studiedNerveSet.has(nerve.id) && (
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                        )}
+                        {starredNerveSet.has(nerve.id) && (
+                          <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />
+                        )}
+                      </div>
+                      <p className="truncate text-[11px] text-slate-400">
+                        <span className="italic">{nerve.nameLa}</span> ·{' '}
+                        <span className="text-amber-300/90">{nerve.spinalRoots}</span> ·{' '}
+                        {NERVE_PLEXUS_MAP[nerve.plexus].shortLabelTr}
+                      </p>
+                    </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+          </>
         )}
       </div>
     </aside>

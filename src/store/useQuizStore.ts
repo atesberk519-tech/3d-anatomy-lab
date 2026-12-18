@@ -1,26 +1,50 @@
 import { create } from 'zustand';
-import { BONES_BY_ID, BONES_DATA } from '../data/bones';
+import {
+  BONES_BY_ID,
+  CORE_BONES_DATA,
+  doesBoneIdMatchSelection,
+} from '../data/bones';
+import { CORE_MUSCLES_DATA, MUSCLES_BY_ID } from '../data/muscles';
+import { CORE_JOINTS_DATA, JOINTS_BY_ID } from '../data/joints';
+import { CORE_NERVES_DATA, NERVES_BY_ID } from '../data/nerves';
+import {
+  isBoneInRegionFocus,
+  isJointInRegionFocus,
+  isMuscleInRegionFocus,
+  isNerveInRegionFocus,
+} from '../data/regionFocus';
 import { useProgressStore } from './useProgressStore';
 import { useViewerStore } from './useViewerStore';
 import type {
   AnatomicalSide,
-  BoneRegion,
   QuizAnswerRecord,
   QuizConfig,
+  QuizEntitySystem,
   QuizNameFormat,
+  QuizOptionItem,
   QuizQuestion,
   QuizStage,
+  RegionFocusId,
 } from '../types/anatomy';
 
-const ADJACENT_REGIONS: Record<BoneRegion, BoneRegion[]> = {
-  cranium: ['spine', 'thorax'],
-  spine: ['thorax', 'pelvis', 'cranium'],
-  thorax: ['spine', 'shoulder_girdle'],
-  shoulder_girdle: ['upper_limb', 'thorax'],
-  upper_limb: ['shoulder_girdle', 'lower_limb'],
-  pelvis: ['lower_limb', 'spine'],
-  lower_limb: ['pelvis', 'upper_limb'],
-};
+export interface QuizPoolCandidate {
+  system: QuizEntitySystem;
+  id: string;
+}
+
+interface SavedLabSnapshot {
+  showSkeleton: boolean;
+  skeletonOpacity: number;
+  showMuscles: boolean;
+  musclesOpacity: number;
+  showFascia: boolean;
+  showJoints: boolean;
+  jointsOpacity: number;
+  showNerves: boolean;
+  nervesOpacity: number;
+  showInsertions: boolean;
+  activeRegionFocus: RegionFocusId;
+}
 
 function shuffleArray<T>(items: T[]): T[] {
   const arr = [...items];
@@ -31,37 +55,37 @@ function shuffleArray<T>(items: T[]): T[] {
   return arr;
 }
 
-/**
- * 3D Üzerinden Tanı modu için akıllı 3 çeldirici seçer (önce aynı bölge, sonra komşu bölgeler).
- */
-function buildSmartOptions(targetBoneId: string): string[] {
-  const target = BONES_BY_ID[targetBoneId];
-  if (!target) return [targetBoneId];
+function firstSentence(text: string, maxLen = 135): string {
+  const cleaned = text.trim();
+  const dotIdx = cleaned.indexOf('. ');
+  const candidate = dotIdx > 18 && dotIdx < maxLen ? cleaned.slice(0, dotIdx + 1) : cleaned;
+  if (candidate.length <= maxLen) return candidate;
+  return `${candidate.slice(0, maxLen - 1).trim()}…`;
+}
 
-  const sameRegion = shuffleArray(
-    BONES_DATA.filter((b) => b.id !== targetBoneId && b.region === target.region).map(
-      (b) => b.id,
-    ),
-  );
+export function formatEntityLabel(
+  system: QuizEntitySystem,
+  id: string,
+  format: QuizNameFormat,
+  side?: 'left' | 'right' | null,
+): string {
+  const entry =
+    system === 'bone'
+      ? BONES_BY_ID[id]
+      : system === 'muscle'
+        ? MUSCLES_BY_ID[id]
+        : system === 'joint'
+          ? JOINTS_BY_ID[id]
+          : NERVES_BY_ID[id];
 
-  const neighborRegions = ADJACENT_REGIONS[target.region] ?? [];
-  const nearRegion = shuffleArray(
-    BONES_DATA.filter(
-      (b) => b.id !== targetBoneId && neighborRegions.includes(b.region),
-    ).map((b) => b.id),
-  );
+  if (!entry) return id;
 
-  const otherBones = shuffleArray(
-    BONES_DATA.filter(
-      (b) =>
-        b.id !== targetBoneId &&
-        b.region !== target.region &&
-        !neighborRegions.includes(b.region),
-    ).map((b) => b.id),
-  );
+  const sideTr = side === 'left' ? 'Sol ' : side === 'right' ? 'Sağ ' : '';
+  const sideLa = side === 'left' ? ' sinister' : side === 'right' ? ' dexter' : '';
 
-  const distractors = [...sameRegion, ...nearRegion, ...otherBones].slice(0, 3);
-  return shuffleArray([targetBoneId, ...distractors]);
+  if (format === 'turkish') return `${sideTr}${entry.nameTr}`;
+  if (format === 'latin') return `${entry.nameLa}${sideLa}`;
+  return `${sideTr}${entry.nameTr} (${entry.nameLa}${sideLa})`;
 }
 
 export function formatBoneLabel(
@@ -69,41 +93,404 @@ export function formatBoneLabel(
   format: QuizNameFormat,
   side?: 'left' | 'right' | null,
 ): string {
-  const bone = BONES_BY_ID[boneId];
-  if (!bone) return boneId;
-
-  const sideTr = side === 'left' ? 'Sol ' : side === 'right' ? 'Sağ ' : '';
-  const sideLa = side === 'left' ? ' sinister' : side === 'right' ? ' dexter' : '';
-
-  if (format === 'turkish') {
-    return `${sideTr}${bone.nameTr}`;
-  }
-  if (format === 'latin') {
-    return `${bone.nameLa}${sideLa}`;
-  }
-  return `${sideTr}${bone.nameTr} (${bone.nameLa}${sideLa})`;
+  return formatEntityLabel('bone', boneId, format, side);
 }
 
-export function getScopeBoneIds(config: Pick<QuizConfig, 'scope' | 'region'>): string[] {
+export function getQuizSystemBadge(system: QuizEntitySystem): string {
+  if (system === 'bone') return 'Kemik';
+  if (system === 'muscle') return 'Kas';
+  if (system === 'joint') return 'Bağ / Eklem';
+  return 'Sinir';
+}
+
+/**
+ * Seçili sistem, bölge ve çalışma filtresine göre doğrulanmış soru havuzunu döndürür.
+ */
+export function getQuizPool(
+  config: Pick<QuizConfig, 'system' | 'scope' | 'regionFocus'>,
+): QuizPoolCandidate[] {
   const progress = useProgressStore.getState();
 
-  switch (config.scope) {
-    case 'region':
-      return BONES_DATA.filter((b) => b.region === config.region).map((b) => b.id);
-    case 'starred':
-      return progress.starredBoneIds.filter((id) => Boolean(BONES_BY_ID[id]));
-    case 'wrong':
-      return progress.wrongBoneIds.filter((id) => Boolean(BONES_BY_ID[id]));
-    default:
-      return BONES_DATA.map((b) => b.id);
+  const buildSystemList = (sys: QuizEntitySystem): QuizPoolCandidate[] => {
+    let ids: string[] = [];
+    if (sys === 'bone') {
+      ids = CORE_BONES_DATA.filter((b) =>
+        config.scope === 'region'
+          ? isBoneInRegionFocus(b.id, null, config.regionFocus)
+          : true,
+      ).map((b) => b.id);
+    } else if (sys === 'muscle') {
+      ids = CORE_MUSCLES_DATA.filter((m) =>
+        config.scope === 'region'
+          ? isMuscleInRegionFocus(m.id, config.regionFocus)
+          : true,
+      ).map((m) => m.id);
+    } else if (sys === 'joint') {
+      ids = CORE_JOINTS_DATA.filter((j) =>
+        config.scope === 'region'
+          ? isJointInRegionFocus(j.id, config.regionFocus)
+          : true,
+      ).map((j) => j.id);
+    } else {
+      // `n_phrenicus` nerves.glb'de ayrı mesh olmadığından 3D sınav havuzunda atlanır
+      ids = CORE_NERVES_DATA.filter(
+        (n) =>
+          n.id !== 'n_phrenicus' &&
+          (config.scope === 'region'
+            ? isNerveInRegionFocus(n.id, config.regionFocus)
+            : true),
+      ).map((n) => n.id);
+    }
+
+    if (config.scope === 'starred') {
+      const starredSet = new Set(
+        sys === 'bone'
+          ? progress.starredBoneIds
+          : sys === 'muscle'
+            ? progress.starredMuscleIds
+            : sys === 'joint'
+              ? progress.starredJointIds
+              : progress.starredNerveIds,
+      );
+      ids = ids.filter((id) => starredSet.has(id));
+    } else if (config.scope === 'unstudied') {
+      const studiedSet = new Set(
+        sys === 'bone'
+          ? progress.studiedBoneIds
+          : sys === 'muscle'
+            ? progress.studiedMuscleIds
+            : sys === 'joint'
+              ? progress.studiedJointIds
+              : progress.studiedNerveIds,
+      );
+      ids = ids.filter((id) => !studiedSet.has(id));
+    } else if (config.scope === 'wrong') {
+      if (sys === 'bone') {
+        const wrongSet = new Set(progress.wrongBoneIds);
+        ids = ids.filter((id) => wrongSet.has(id));
+      } else {
+        ids = [];
+      }
+    }
+
+    return ids.map((id) => ({ system: sys, id }));
+  };
+
+  if (config.system === 'bones') return buildSystemList('bone');
+  if (config.system === 'muscles') return buildSystemList('muscle');
+  if (config.system === 'joints') return buildSystemList('joint');
+  if (config.system === 'nerves') return buildSystemList('nerve');
+
+  return [
+    ...buildSystemList('bone'),
+    ...buildSystemList('muscle'),
+    ...buildSystemList('joint'),
+    ...buildSystemList('nerve'),
+  ];
+}
+
+function buildIdentifyOptions(
+  system: QuizEntitySystem,
+  targetId: string,
+  format: QuizNameFormat,
+): QuizOptionItem[] {
+  const pool =
+    system === 'bone'
+      ? CORE_BONES_DATA.map((b) => ({ id: b.id, group: b.region }))
+      : system === 'muscle'
+        ? CORE_MUSCLES_DATA.map((m) => ({ id: m.id, group: m.region }))
+        : system === 'joint'
+          ? CORE_JOINTS_DATA.map((j) => ({ id: j.id, group: j.jointRegion }))
+          : CORE_NERVES_DATA.map((n) => ({ id: n.id, group: n.plexus }));
+
+  const targetEntry = pool.find((p) => p.id === targetId);
+  const sameGroup = shuffleArray(
+    pool.filter((p) => p.id !== targetId && p.group === targetEntry?.group),
+  );
+  const otherGroup = shuffleArray(
+    pool.filter((p) => p.id !== targetId && p.group !== targetEntry?.group),
+  );
+
+  const chosenIds = [
+    targetId,
+    ...[...sameGroup, ...otherGroup].slice(0, 3).map((p) => p.id),
+  ];
+
+  return shuffleArray(chosenIds).map((id) => ({
+    id,
+    label: formatEntityLabel(system, id, format),
+  }));
+}
+
+function buildFtrClinicalQuestion(
+  candidate: QuizPoolCandidate,
+  idx: number,
+  format: QuizNameFormat,
+): QuizQuestion | null {
+  const { system, id } = candidate;
+  const displayName = formatEntityLabel(system, id, format);
+
+  if (system === 'muscle') {
+    const m = MUSCLES_BY_ID[id];
+    if (!m) return null;
+    const askInnervation = idx % 2 === 0 && Boolean(m.innervation?.trim());
+    if (askInnervation) {
+      const correctText = firstSentence(m.innervation, 95);
+      const seen = new Set([correctText.toLowerCase()]);
+      const distractors: string[] = [];
+      for (const other of shuffleArray(CORE_MUSCLES_DATA)) {
+        if (other.id === id || !other.innervation) continue;
+        const txt = firstSentence(other.innervation, 95);
+        if (!seen.has(txt.toLowerCase())) {
+          seen.add(txt.toLowerCase());
+          distractors.push(txt);
+          if (distractors.length === 3) break;
+        }
+      }
+      if (distractors.length < 3) return null;
+      const options = shuffleArray([
+        { id: 'correct', label: correctText },
+        ...distractors.map((d, i) => ({ id: `d_${i}`, label: d })),
+      ]);
+      return {
+        id: `q_${idx}_${system}_${id}`,
+        system,
+        targetId: id,
+        targetSide: null,
+        promptText: `Vurgulanan kasın (${displayName}) innervasyonu hangisidir?`,
+        correctOptionId: 'correct',
+        options,
+        reinforcementText: `${m.nameTr}: ${m.innervation}`,
+      };
+    }
+
+    if (m.actions.length === 0) return null;
+    const correctText = firstSentence(m.actions[0], 95);
+    const seen = new Set([correctText.toLowerCase()]);
+    const distractors: string[] = [];
+    for (const other of shuffleArray(CORE_MUSCLES_DATA)) {
+      if (other.id === id || other.actions.length === 0) continue;
+      const txt = firstSentence(other.actions[0], 95);
+      if (!seen.has(txt.toLowerCase())) {
+        seen.add(txt.toLowerCase());
+        distractors.push(txt);
+        if (distractors.length === 3) break;
+      }
+    }
+    if (distractors.length < 3) return null;
+    const options = shuffleArray([
+      { id: 'correct', label: correctText },
+      ...distractors.map((d, i) => ({ id: `d_${i}`, label: d })),
+    ]);
+    return {
+      id: `q_${idx}_${system}_${id}`,
+      system,
+      targetId: id,
+      targetSide: null,
+      promptText: `Vurgulanan kasın (${displayName}) temel hareketi hangisidir?`,
+      correctOptionId: 'correct',
+      options,
+      reinforcementText: `${m.nameTr}: ${m.actions[0]}`,
+    };
+  }
+
+  if (system === 'nerve') {
+    const n = NERVES_BY_ID[id];
+    if (!n) return null;
+    const askRoots = idx % 2 === 0 && Boolean(n.spinalRoots?.trim());
+    if (askRoots) {
+      const correctText = n.spinalRoots.trim();
+      const seen = new Set([correctText.toLowerCase()]);
+      const distractors: string[] = [];
+      for (const other of shuffleArray(CORE_NERVES_DATA)) {
+        if (other.id === id || !other.spinalRoots) continue;
+        const txt = other.spinalRoots.trim();
+        if (!seen.has(txt.toLowerCase())) {
+          seen.add(txt.toLowerCase());
+          distractors.push(txt);
+          if (distractors.length === 3) break;
+        }
+      }
+      if (distractors.length < 3) return null;
+      const options = shuffleArray([
+        { id: 'correct', label: correctText },
+        ...distractors.map((d, i) => ({ id: `d_${i}`, label: d })),
+      ]);
+      return {
+        id: `q_${idx}_${system}_${id}`,
+        system,
+        targetId: id,
+        targetSide: null,
+        promptText: `Vurgulanan sinirin (${displayName}) spinal kök seviyesi hangisidir?`,
+        correctOptionId: 'correct',
+        options,
+        reinforcementText: `${n.nameTr} (${n.spinalRoots}): ${firstSentence(n.clinicalRelevance, 110)}`,
+      };
+    }
+
+    const correctText = firstSentence(n.clinicalRelevance, 105);
+    const seen = new Set([correctText.toLowerCase()]);
+    const distractors: string[] = [];
+    for (const other of shuffleArray(CORE_NERVES_DATA)) {
+      if (other.id === id || !other.clinicalRelevance) continue;
+      const txt = firstSentence(other.clinicalRelevance, 105);
+      if (!seen.has(txt.toLowerCase())) {
+        seen.add(txt.toLowerCase());
+        distractors.push(txt);
+        if (distractors.length === 3) break;
+      }
+    }
+    if (distractors.length < 3) return null;
+    const options = shuffleArray([
+      { id: 'correct', label: correctText },
+      ...distractors.map((d, i) => ({ id: `d_${i}`, label: d })),
+    ]);
+    return {
+      id: `q_${idx}_${system}_${id}`,
+      system,
+      targetId: id,
+      targetSide: null,
+      promptText: `Vurgulanan sinirin (${displayName}) hasarında hangi FTR klinik bulgusu görülür?`,
+      correctOptionId: 'correct',
+      options,
+      reinforcementText: `${n.nameTr}: ${correctText}`,
+    };
+  }
+
+  if (system === 'joint') {
+    const j = JOINTS_BY_ID[id];
+    if (!j || !j.stabilizedMotion) return null;
+    const correctText = firstSentence(j.stabilizedMotion, 105);
+    const seen = new Set([correctText.toLowerCase()]);
+    const distractors: string[] = [];
+    for (const other of shuffleArray(CORE_JOINTS_DATA)) {
+      if (other.id === id || !other.stabilizedMotion) continue;
+      const txt = firstSentence(other.stabilizedMotion, 105);
+      if (!seen.has(txt.toLowerCase())) {
+        seen.add(txt.toLowerCase());
+        distractors.push(txt);
+        if (distractors.length === 3) break;
+      }
+    }
+    if (distractors.length < 3) return null;
+    const options = shuffleArray([
+      { id: 'correct', label: correctText },
+      ...distractors.map((d, i) => ({ id: `d_${i}`, label: d })),
+    ]);
+    return {
+      id: `q_${idx}_${system}_${id}`,
+      system,
+      targetId: id,
+      targetSide: null,
+      promptText: `Vurgulanan bağ/eklem yapısı (${displayName}) hangi hareketi stabilize eder?`,
+      correctOptionId: 'correct',
+      options,
+      reinforcementText: `${j.nameTr}: ${firstSentence(j.clinicalRelevance, 110)}`,
+    };
+  }
+
+  // Bone FTR clinical
+  const b = BONES_BY_ID[id];
+  if (!b || !b.clinicalRelevance) return null;
+  const correctText = firstSentence(b.clinicalRelevance, 105);
+  const seen = new Set([correctText.toLowerCase()]);
+  const distractors: string[] = [];
+  for (const other of shuffleArray(CORE_BONES_DATA)) {
+    if (other.id === id || !other.clinicalRelevance) continue;
+    const txt = firstSentence(other.clinicalRelevance, 105);
+    if (!seen.has(txt.toLowerCase())) {
+      seen.add(txt.toLowerCase());
+      distractors.push(txt);
+      if (distractors.length === 3) break;
+    }
+  }
+  if (distractors.length < 3) return null;
+  const options = shuffleArray([
+    { id: 'correct', label: correctText },
+    ...distractors.map((d, i) => ({ id: `d_${i}`, label: d })),
+  ]);
+  return {
+    id: `q_${idx}_${system}_${id}`,
+    system,
+    targetId: id,
+    targetSide: null,
+    promptText: `Vurgulanan kemik (${displayName}) için doğru FTR klinik değerlendirme hangisidir?`,
+    correctOptionId: 'correct',
+    options,
+    reinforcementText: `${b.nameTr}: ${correctText}`,
+  };
+}
+
+/**
+ * Her sınav sorusunun sistemine göre 3D sahneyi spoiler ve tıklama çakışması olmadan hazırlar.
+ */
+function prepareSceneForQuestion(question: QuizQuestion, mode: QuizConfig['mode']): void {
+  const viewer = useViewerStore.getState();
+  viewer.showAllHidden();
+  viewer.clearSelection();
+
+  if (question.system === 'bone') {
+    useViewerStore.setState({
+      showSkeleton: true,
+      skeletonOpacity: 100,
+      showMuscles: false,
+      showJoints: false,
+      showNerves: false,
+      showInsertions: false,
+      activeRegionFocus: 'all',
+    });
+  } else if (question.system === 'muscle') {
+    useViewerStore.setState({
+      showSkeleton: true,
+      skeletonOpacity: 100,
+      showMuscles: true,
+      musclesEverEnabled: true,
+      musclesOpacity: 100,
+      showFascia: false, // Fasyalar otomatik gizlenir ki kaslar net seçilsin
+      showJoints: false,
+      showNerves: false,
+      showInsertions: false,
+      activeRegionFocus: 'all',
+    });
+  } else if (question.system === 'joint') {
+    useViewerStore.setState({
+      showSkeleton: true,
+      skeletonOpacity: 45,
+      showMuscles: false,
+      showJoints: true,
+      jointsEverEnabled: true,
+      jointsOpacity: 100,
+      showNerves: false,
+      showInsertions: false,
+      activeRegionFocus: 'all',
+    });
+  } else {
+    useViewerStore.setState({
+      showSkeleton: true,
+      skeletonOpacity: 35,
+      showMuscles: false,
+      showJoints: false,
+      showNerves: true,
+      nervesEverEnabled: true,
+      nervesOpacity: 100,
+      showInsertions: false,
+      activeRegionFocus: 'all',
+    });
+  }
+
+  if (mode === 'identify_from_3d' || mode === 'ftr_clinical') {
+    viewer.requestQuizFocus(question.system, question.targetId, question.targetSide);
+  } else {
+    viewer.resetCamera();
   }
 }
 
 const DEFAULT_CONFIG: QuizConfig = {
+  system: 'bones',
   mode: 'find_on_3d',
   nameFormat: 'both',
   scope: 'all',
-  region: 'lower_limb',
+  regionFocus: 'all',
   questionCount: 5,
   timerSeconds: 0,
   askLaterality: true,
@@ -118,22 +505,25 @@ interface QuizState {
   history: QuizAnswerRecord[];
   startedAtMs: number | null;
   finishedAtMs: number | null;
-  /** Sınav sırasında üstteki kemiği geçici gizleyerek derin yapıya ulaşma aracı */
   quizHideMode: boolean;
-  /** Sınav bitince önceki katman görünürlüğüne dönmek için kayıt */
-  savedLayerState: { showSkeleton: boolean; showMuscles: boolean } | null;
+  savedLabSnapshot: SavedLabSnapshot | null;
 
   openSetup: () => void;
   closeQuiz: () => void;
   updateConfig: (partial: Partial<QuizConfig>) => void;
-  startQuiz: (customBoneIds?: string[], overrideConfig?: Partial<QuizConfig>) => boolean;
+  startQuiz: (
+    customCandidates?: QuizPoolCandidate[],
+    overrideConfig?: Partial<QuizConfig>,
+  ) => boolean;
   submit3DAnswer: (
+    system: QuizEntitySystem,
     meshName: string,
-    boneId: string | null,
+    entityId: string | null,
     side: AnatomicalSide,
     partLabel: string,
   ) => void;
-  submitOptionAnswer: (pickedBoneId: string) => void;
+  submitOptionAnswer: (pickedOptionId: string) => void;
+  revealAnswer: () => void;
   submitTimeout: () => void;
   nextQuestion: () => void;
   toggleQuizHideMode: () => void;
@@ -149,18 +539,29 @@ export const useQuizStore = create<QuizState>((set, get) => ({
   startedAtMs: null,
   finishedAtMs: null,
   quizHideMode: false,
-  savedLayerState: null,
+  savedLabSnapshot: null,
 
   openSetup: () => set({ stage: 'setup' }),
 
   closeQuiz: () => {
-    const prevLayers = get().savedLayerState;
+    const snap = get().savedLabSnapshot;
     const viewer = useViewerStore.getState();
     viewer.showAllHidden();
     viewer.clearSelection();
-    if (prevLayers) {
-      viewer.setShowSkeleton(prevLayers.showSkeleton);
-      viewer.setShowMuscles(prevLayers.showMuscles);
+    if (snap) {
+      useViewerStore.setState({
+        showSkeleton: snap.showSkeleton,
+        skeletonOpacity: snap.skeletonOpacity,
+        showMuscles: snap.showMuscles,
+        musclesOpacity: snap.musclesOpacity,
+        showFascia: snap.showFascia,
+        showJoints: snap.showJoints,
+        jointsOpacity: snap.jointsOpacity,
+        showNerves: snap.showNerves,
+        nervesOpacity: snap.nervesOpacity,
+        showInsertions: snap.showInsertions,
+        activeRegionFocus: snap.activeRegionFocus,
+      });
     }
     viewer.resetCamera();
     set({
@@ -172,7 +573,7 @@ export const useQuizStore = create<QuizState>((set, get) => ({
       startedAtMs: null,
       finishedAtMs: null,
       quizHideMode: false,
-      savedLayerState: null,
+      savedLabSnapshot: null,
     });
   },
 
@@ -181,62 +582,94 @@ export const useQuizStore = create<QuizState>((set, get) => ({
       config: { ...state.config, ...partial },
     })),
 
-  startQuiz: (customBoneIds, overrideConfig) => {
-    const state = get();
-    const config: QuizConfig = { ...state.config, ...overrideConfig };
-    const viewer = useViewerStore.getState();
+  startQuiz: (customCandidates, overrideConfig) => {
+    const prevConfig = get().config;
+    const config: QuizConfig = overrideConfig
+      ? { ...prevConfig, ...overrideConfig }
+      : prevConfig;
 
-    const rawPool = customBoneIds ?? getScopeBoneIds(config);
+    const viewer = useViewerStore.getState();
+    const rawPool = customCandidates ?? getQuizPool(config);
     if (rawPool.length === 0) return false;
 
-    const shuffledPool = shuffleArray(rawPool);
+    const shuffled = shuffleArray(rawPool);
     const limit =
       config.questionCount === 'all'
-        ? shuffledPool.length
-        : Math.min(config.questionCount, shuffledPool.length);
+        ? shuffled.length
+        : Math.min(config.questionCount, shuffled.length);
 
-    const selectedBoneIds = shuffledPool.slice(0, limit);
-    const sideAvail = viewer.availableBoneSides;
+    const questions: QuizQuestion[] = [];
+    for (let i = 0; i < shuffled.length && questions.length < limit; i += 1) {
+      const cand = shuffled[i];
+      if (config.mode === 'ftr_clinical') {
+        const q = buildFtrClinicalQuestion(cand, questions.length, config.nameFormat);
+        if (q) questions.push(q);
+        continue;
+      }
 
-    const questions: QuizQuestion[] = selectedBoneIds.map((boneId, idx) => {
-      const bone = BONES_BY_ID[boneId];
-      const avail = sideAvail[boneId];
-      const canAskSide =
+      let targetSide: 'left' | 'right' | null = null;
+      if (
+        cand.system === 'bone' &&
         config.mode === 'find_on_3d' &&
-        config.askLaterality &&
-        bone?.side === 'paired' &&
-        Boolean(avail?.left && avail?.right);
+        config.askLaterality
+      ) {
+        const bone = BONES_BY_ID[cand.id];
+        const sideAvail = viewer.availableBoneSides[cand.id];
+        if (bone?.side === 'paired' && sideAvail?.left && sideAvail?.right) {
+          targetSide = Math.random() < 0.5 ? 'left' : 'right';
+        }
+      }
 
-      const targetSide: 'left' | 'right' | null = canAskSide
-        ? Math.random() < 0.5
-          ? 'left'
-          : 'right'
-        : null;
-
-      return {
-        id: `q_${Date.now()}_${idx}_${boneId}`,
-        targetBoneId: boneId,
+      const label = formatEntityLabel(
+        cand.system,
+        cand.id,
+        config.nameFormat,
         targetSide,
+      );
+      const summary =
+        cand.system === 'bone'
+          ? BONES_BY_ID[cand.id]?.anatomicalLocation ?? ''
+          : cand.system === 'muscle'
+            ? MUSCLES_BY_ID[cand.id]?.summary ?? ''
+            : cand.system === 'joint'
+              ? JOINTS_BY_ID[cand.id]?.stabilizedMotion ?? ''
+              : NERVES_BY_ID[cand.id]?.courseSummary ?? '';
+
+      questions.push({
+        id: `q_${questions.length}_${cand.system}_${cand.id}`,
+        system: cand.system,
+        targetId: cand.id,
+        targetSide,
+        promptText:
+          config.mode === 'find_on_3d'
+            ? label
+            : `Vurgulanan ${getQuizSystemBadge(cand.system).toLocaleLowerCase('tr-TR')} yapısı hangisidir?`,
+        correctOptionId: cand.id,
         options:
-          config.mode === 'identify_from_3d' ? buildSmartOptions(boneId) : [],
-      };
-    });
-
-    // Sınav başlarken mevcut katman durumunu kaydet, kasları geçici gizle, iskeleti aç
-    const savedLayerState = state.savedLayerState ?? {
-      showSkeleton: viewer.showSkeleton,
-      showMuscles: viewer.showMuscles,
-    };
-    viewer.setShowSkeleton(true);
-    viewer.setShowMuscles(false);
-    viewer.clearSelection();
-    viewer.showAllHidden();
-
-    if (config.mode === 'identify_from_3d' && questions[0]) {
-      viewer.requestQuizFocus(questions[0].targetBoneId, questions[0].targetSide);
-    } else {
-      viewer.resetCamera();
+          config.mode === 'identify_from_3d'
+            ? buildIdentifyOptions(cand.system, cand.id, config.nameFormat)
+            : [],
+        reinforcementText: `${formatEntityLabel(cand.system, cand.id, 'both', targetSide)} — ${firstSentence(summary, 115)}`,
+      });
     }
+
+    if (questions.length === 0) return false;
+
+    const savedLabSnapshot: SavedLabSnapshot = get().savedLabSnapshot ?? {
+      showSkeleton: viewer.showSkeleton,
+      skeletonOpacity: viewer.skeletonOpacity,
+      showMuscles: viewer.showMuscles,
+      musclesOpacity: viewer.musclesOpacity,
+      showFascia: viewer.showFascia,
+      showJoints: viewer.showJoints,
+      jointsOpacity: viewer.jointsOpacity,
+      showNerves: viewer.showNerves,
+      nervesOpacity: viewer.nervesOpacity,
+      showInsertions: viewer.showInsertions,
+      activeRegionFocus: viewer.activeRegionFocus,
+    };
+
+    prepareSceneForQuestion(questions[0], config.mode);
 
     set({
       stage: 'active',
@@ -248,13 +681,13 @@ export const useQuizStore = create<QuizState>((set, get) => ({
       startedAtMs: Date.now(),
       finishedAtMs: null,
       quizHideMode: false,
-      savedLayerState,
+      savedLabSnapshot,
     });
 
     return true;
   },
 
-  submit3DAnswer: (meshName, boneId, side, partLabel) => {
+  submit3DAnswer: (system, meshName, entityId, side, partLabel) => {
     const state = get();
     if (
       state.stage !== 'active' ||
@@ -265,83 +698,88 @@ export const useQuizStore = create<QuizState>((set, get) => ({
     }
 
     const question = state.questions[state.currentIndex];
-    if (!question) return;
+    if (!question || system !== question.system) return;
 
     const progress = useProgressStore.getState();
     const viewer = useViewerStore.getState();
-    const targetBone = BONES_BY_ID[question.targetBoneId];
-    const targetLabel = formatBoneLabel(
-      question.targetBoneId,
-      state.config.nameFormat,
-      question.targetSide,
-    );
 
-    const isSameBone = boneId === question.targetBoneId;
+    const isSameEntity =
+      system === 'bone'
+        ? doesBoneIdMatchSelection(entityId, question.targetId)
+        : entityId === question.targetId;
     const isSideRequired = question.targetSide !== null;
     const isCorrectSide = !isSideRequired || side === question.targetSide;
 
-    if (isSameBone && isCorrectSide) {
-      progress.clearBoneWrong(question.targetBoneId);
+    if (isSameEntity && isCorrectSide) {
+      if (system === 'bone') progress.clearBoneWrong(question.targetId);
       const record: QuizAnswerRecord = {
         question,
         status: 'correct',
-        pickedBoneId: boneId,
+        pickedOptionId: entityId,
         pickedMeshName: meshName,
         pickedSide: side,
         pickedPartLabel: partLabel,
         feedbackTitle: 'Doğru!',
-        feedbackDetail: targetBone?.summary ?? `${targetLabel} doğru tespit edildi.`,
+        feedbackDetail: question.reinforcementText,
       };
-      set({
-        currentAnswer: record,
-        history: [...state.history, record],
-        quizHideMode: false,
-      });
+      set({ currentAnswer: record, quizHideMode: false });
       return;
     }
 
-    // Yanlış kemik veya yanlış taraf
-    progress.markBoneWrong(question.targetBoneId);
-    viewer.requestQuizFocus(question.targetBoneId, question.targetSide);
+    if (system === 'bone') progress.markBoneWrong(question.targetId);
+    viewer.requestQuizFocus(question.system, question.targetId, question.targetSide);
 
-    let feedbackTitle = 'Yanlış Seçim';
-    let feedbackDetail: string;
+    const targetLabel = formatEntityLabel(
+      question.system,
+      question.targetId,
+      state.config.nameFormat,
+      question.targetSide,
+    );
 
-    if (isSameBone && isSideRequired && !isCorrectSide) {
-      const pickedSideTr = side === 'left' ? 'Sol' : side === 'right' ? 'Sağ' : 'Orta Hat';
-      const expectedSideTr = question.targetSide === 'left' ? 'Sol' : 'Sağ';
-      feedbackTitle = 'Doğru kemik ama yanlış taraf!';
-      feedbackDetail = `${pickedSideTr} tarafı seçtiniz, istenen: ${expectedSideTr}. (${targetLabel})`;
-    } else {
-      const pickedName = boneId
-        ? formatBoneLabel(boneId, state.config.nameFormat, side === 'midline' ? null : side)
-        : partLabel || meshName;
-      feedbackDetail = `Seçtiğiniz: ${pickedName} — Doğru cevap: ${targetLabel}.`;
+    if (isSameEntity && isSideRequired && !isCorrectSide) {
+      const pickedSideTr = side === 'left' ? 'Sol' : side === 'right' ? 'Sağ' : 'Orta hat';
+      const wantedSideTr = question.targetSide === 'left' ? 'Sol' : 'Sağ';
+      const record: QuizAnswerRecord = {
+        question,
+        status: 'wrong',
+        pickedOptionId: entityId,
+        pickedMeshName: meshName,
+        pickedSide: side,
+        pickedPartLabel: partLabel,
+        feedbackTitle: 'Doğru yapı ama yanlış taraf!',
+        feedbackDetail: `${pickedSideTr} tarafı seçtiniz, istenen: ${wantedSideTr}.`,
+      };
+      set({ currentAnswer: record, quizHideMode: false });
+      return;
     }
+
+    const pickedLabel = entityId
+      ? formatEntityLabel(
+          system,
+          entityId,
+          state.config.nameFormat,
+          side === 'left' || side === 'right' ? side : null,
+        )
+      : partLabel || meshName;
 
     const record: QuizAnswerRecord = {
       question,
       status: 'wrong',
-      pickedBoneId: boneId,
+      pickedOptionId: entityId,
       pickedMeshName: meshName,
       pickedSide: side,
       pickedPartLabel: partLabel,
-      feedbackTitle,
-      feedbackDetail,
+      feedbackTitle: 'Yanlış Seçim',
+      feedbackDetail: `Seçtiğiniz: ${pickedLabel} — Doğru cevap: ${targetLabel}`,
     };
-
-    set({
-      currentAnswer: record,
-      history: [...state.history, record],
-      quizHideMode: false,
-    });
+    set({ currentAnswer: record, quizHideMode: false });
   },
 
-  submitOptionAnswer: (pickedBoneId) => {
+  submitOptionAnswer: (pickedOptionId) => {
     const state = get();
     if (
       state.stage !== 'active' ||
-      state.config.mode !== 'identify_from_3d' ||
+      state.config.mode === 'find_on_3d' ||
       state.currentAnswer !== null
     ) {
       return;
@@ -351,91 +789,117 @@ export const useQuizStore = create<QuizState>((set, get) => ({
     if (!question) return;
 
     const progress = useProgressStore.getState();
-    const targetBone = BONES_BY_ID[question.targetBoneId];
-    const targetLabel = formatBoneLabel(question.targetBoneId, state.config.nameFormat);
-    const isCorrect = pickedBoneId === question.targetBoneId;
+    const isCorrect = pickedOptionId === question.correctOptionId;
+    const correctOption = question.options.find(
+      (o) => o.id === question.correctOptionId,
+    );
 
     if (isCorrect) {
-      progress.clearBoneWrong(question.targetBoneId);
-    } else {
-      progress.markBoneWrong(question.targetBoneId);
+      if (question.system === 'bone') progress.clearBoneWrong(question.targetId);
+      const record: QuizAnswerRecord = {
+        question,
+        status: 'correct',
+        pickedOptionId,
+        pickedMeshName: null,
+        pickedSide: null,
+        pickedPartLabel: null,
+        feedbackTitle: 'Doğru!',
+        feedbackDetail: question.reinforcementText,
+      };
+      set({ currentAnswer: record, quizHideMode: false });
+      return;
     }
 
+    if (question.system === 'bone') progress.markBoneWrong(question.targetId);
     const record: QuizAnswerRecord = {
       question,
-      status: isCorrect ? 'correct' : 'wrong',
-      pickedBoneId,
+      status: 'wrong',
+      pickedOptionId,
       pickedMeshName: null,
       pickedSide: null,
       pickedPartLabel: null,
-      feedbackTitle: isCorrect ? 'Doğru!' : 'Yanlış Cevap',
-      feedbackDetail: isCorrect
-        ? targetBone?.anatomicalLocation ?? `${targetLabel} doğru yanıtlandı.`
-        : `Doğru cevap: ${targetLabel}. ${targetBone?.anatomicalLocation ?? ''}`.trim(),
+      feedbackTitle: 'Yanlış Cevap',
+      feedbackDetail: `Doğru cevap: ${correctOption?.label ?? question.reinforcementText}`,
     };
-
-    set({
-      currentAnswer: record,
-      history: [...state.history, record],
-      quizHideMode: false,
-    });
+    set({ currentAnswer: record, quizHideMode: false });
   },
 
-  submitTimeout: () => {
+  revealAnswer: () => {
     const state = get();
     if (state.stage !== 'active' || state.currentAnswer !== null) return;
-
     const question = state.questions[state.currentIndex];
     if (!question) return;
 
     const progress = useProgressStore.getState();
     const viewer = useViewerStore.getState();
+    if (question.system === 'bone') progress.markBoneWrong(question.targetId);
+    viewer.requestQuizFocus(question.system, question.targetId, question.targetSide);
 
-    progress.markBoneWrong(question.targetBoneId);
-    viewer.requestQuizFocus(question.targetBoneId, question.targetSide);
-
-    const targetLabel = formatBoneLabel(
-      question.targetBoneId,
-      state.config.nameFormat,
-      question.targetSide,
+    const correctOption = question.options.find(
+      (o) => o.id === question.correctOptionId,
     );
-    const targetBone = BONES_BY_ID[question.targetBoneId];
-
     const record: QuizAnswerRecord = {
       question,
       status: 'timeout',
-      pickedBoneId: null,
+      pickedOptionId: null,
+      pickedMeshName: null,
+      pickedSide: null,
+      pickedPartLabel: null,
+      feedbackTitle: 'Doğru Yapı Gösterildi',
+      feedbackDetail:
+        correctOption?.label
+          ? `Doğru cevap: ${correctOption.label}`
+          : question.reinforcementText,
+    };
+    set({ currentAnswer: record, quizHideMode: false });
+  },
+
+  submitTimeout: () => {
+    const state = get();
+    if (state.stage !== 'active' || state.currentAnswer !== null) return;
+    const question = state.questions[state.currentIndex];
+    if (!question) return;
+
+    const progress = useProgressStore.getState();
+    const viewer = useViewerStore.getState();
+    if (question.system === 'bone') progress.markBoneWrong(question.targetId);
+    viewer.requestQuizFocus(question.system, question.targetId, question.targetSide);
+
+    const correctOption = question.options.find(
+      (o) => o.id === question.correctOptionId,
+    );
+    const record: QuizAnswerRecord = {
+      question,
+      status: 'timeout',
+      pickedOptionId: null,
       pickedMeshName: null,
       pickedSide: null,
       pickedPartLabel: null,
       feedbackTitle: 'Süre Doldu',
-      feedbackDetail: `Doğru cevap: ${targetLabel}. ${targetBone?.summary ?? ''}`.trim(),
+      feedbackDetail:
+        correctOption?.label
+          ? `Doğru cevap: ${correctOption.label}`
+          : question.reinforcementText,
     };
-
-    set({
-      currentAnswer: record,
-      history: [...state.history, record],
-      quizHideMode: false,
-    });
+    set({ currentAnswer: record, quizHideMode: false });
   },
 
   nextQuestion: () => {
     const state = get();
-    if (state.stage !== 'active') return;
+    if (state.stage !== 'active' || !state.currentAnswer) return;
 
-    const viewer = useViewerStore.getState();
-    // Yeni soruya geçerken geçici gizlenen kemikleri otomatik geri getir
-    viewer.showAllHidden();
-
+    const nextHistory = [...state.history, state.currentAnswer];
     const nextIdx = state.currentIndex + 1;
+
     if (nextIdx >= state.questions.length) {
-      const correctCount = state.history.filter((r) => r.status === 'correct').length;
+      const correctCount = nextHistory.filter((r) => r.status === 'correct').length;
       useProgressStore
         .getState()
-        .recordCompletedQuiz(correctCount, state.questions.length);
+        .recordCompletedQuiz(correctCount, nextHistory.length, state.config.system);
 
       set({
         stage: 'summary',
+        history: nextHistory,
         currentAnswer: null,
         finishedAtMs: Date.now(),
         quizHideMode: false,
@@ -444,15 +908,12 @@ export const useQuizStore = create<QuizState>((set, get) => ({
     }
 
     const nextQ = state.questions[nextIdx];
-    if (state.config.mode === 'identify_from_3d' && nextQ) {
-      viewer.requestQuizFocus(nextQ.targetBoneId, nextQ.targetSide);
-    } else {
-      viewer.resetCamera();
-    }
+    prepareSceneForQuestion(nextQ, state.config.mode);
 
     set({
       currentIndex: nextIdx,
       currentAnswer: null,
+      history: nextHistory,
       quizHideMode: false,
     });
   },

@@ -4,7 +4,9 @@ import type {
   AnatomicalLandmark,
   AnatomicalSide,
   InsertionAttachmentType,
+  JointStructureType,
   MuscleMeshCategory,
+  NerveMeshMaterialKind,
 } from '../types/anatomy';
 import {
   applyProceduralPbrToMaterial,
@@ -55,14 +57,38 @@ export interface IndexedInsertionMesh {
   materials: OriginalMaterialSnapshot[];
 }
 
+export interface IndexedJointMesh {
+  system: 'joint';
+  mesh: THREE.Mesh;
+  meshName: string;
+  jointId: string | null;
+  structureType: JointStructureType;
+  side: AnatomicalSide;
+  partLabel: string;
+  materials: OriginalMaterialSnapshot[];
+}
+
+export interface IndexedNerveMesh {
+  system: 'nerve';
+  mesh: THREE.Mesh;
+  meshName: string;
+  nerveId: string | null;
+  materialKind: NerveMeshMaterialKind;
+  side: AnatomicalSide;
+  partLabel: string;
+  materials: OriginalMaterialSnapshot[];
+}
+
 /**
- * İskelet, kas, tutunma izleri (Origo/Insertio) ve 3D çıkıntı pinlerinin tek bir
- * birleşik raycaster tarafından mesafe sıralı taranması için hafif kayıt defteri.
+ * İskelet, kas, tutunma izleri (Origo/Insertio), eklem/bağ, sinir ve 3D çıkıntı
+ * pinlerinin tek bir birleşik raycaster tarafından mesafe sıralı taranması için kayıt defteri.
  */
 export const sceneRegistry = {
   skeletonMeshes: [] as IndexedBoneMesh[],
   muscleMeshes: [] as IndexedMuscleMesh[],
   insertionMeshes: [] as IndexedInsertionMesh[],
+  jointMeshes: [] as IndexedJointMesh[],
+  nerveMeshes: [] as IndexedNerveMesh[],
   pinsInstancedMesh: null as THREE.InstancedMesh | null,
   visibleLandmarks: [] as AnatomicalLandmark[],
 };

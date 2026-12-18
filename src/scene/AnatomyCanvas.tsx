@@ -8,6 +8,9 @@ import { CameraRig } from './CameraRig';
 import { SkeletonModel } from './SkeletonModel';
 import { MusclesModel } from './MusclesModel';
 import { InsertionsModel } from './InsertionsModel';
+import { JointsModel } from './JointsModel';
+import { NervesModel } from './NervesModel';
+import { AnatomicalPlanes } from './AnatomicalPlanes';
 import { SceneInteraction } from './SceneInteraction';
 
 /**
@@ -129,6 +132,9 @@ export function AnatomyCanvas() {
         <SkeletonModel />
         <MusclesModel />
         <InsertionsModel />
+        <JointsModel />
+        <NervesModel />
+        <AnatomicalPlanes />
         <SceneInteraction />
       </Canvas>
     </div>

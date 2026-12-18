@@ -1,3 +1,4 @@
+import { EXTRA_BONES_DATA } from './bonesExtra';
 import type { BoneRegion, BoneRegionMeta, BoneStructure } from '../types/anatomy';
 
 export const BONE_REGIONS: BoneRegionMeta[] = [
@@ -27,7 +28,7 @@ export const BONE_CLASS_LABELS: Record<BoneStructure['boneClass'], string> = {
  * 25 temel kemik ve kemik grubu — Terminologia Anatomica esas alınarak
  * FTR lisans anatomisi düzeyinde hazırlanmıştır.
  */
-export const BONES_DATA: BoneStructure[] = [
+export const CORE_BONES_DATA: BoneStructure[] = [
   // ===================== 1. KAFA KEMİKLERİ =====================
   {
     id: 'cranium',
@@ -1090,6 +1091,60 @@ export const BONES_DATA: BoneStructure[] = [
     ],
   },
 ];
+
+/** 25 ana kemik grubu + 28 tekil FTR kemik kartı (toplam 53 kemik kartı) */
+export const BONES_DATA: BoneStructure[] = [...CORE_BONES_DATA, ...EXTRA_BONES_DATA];
+
+/**
+ * Grup kemik ID'leri ile alt tekil kemik ID'leri ilişkisi:
+ * Listeden veya Pratik Sınav'da ör. "Ossa carpi" veya "Cranium" seçildiğinde
+ * tüm alt kemiklerin de sahnede birlikte vurgulanmasını sağlar.
+ */
+export const BONE_GROUP_CHILDREN: Record<string, string[]> = {
+  ossa_carpi: [
+    'scaphoideum',
+    'lunatum',
+    'triquetrum',
+    'pisiforme',
+    'trapezium',
+    'trapezoideum',
+    'capitatum',
+    'hamatum',
+  ],
+  ossa_tarsi: [
+    'talus',
+    'calcaneus',
+    'os_naviculare',
+    'os_cuboideum',
+    'os_cuneiforme_mediale',
+    'os_cuneiforme_intermedium',
+    'os_cuneiforme_laterale',
+  ],
+  vertebrae_cervicales: ['atlas_c1', 'axis_c2'],
+  cranium: [
+    'os_frontale',
+    'os_parietale',
+    'os_occipitale',
+    'os_temporale',
+    'os_sphenoidale',
+    'os_ethmoidale',
+    'maxilla',
+    'os_zygomaticum',
+    'os_nasale',
+    'vomer_facial_bones',
+    'os_hyoideum',
+  ],
+};
+
+export function doesBoneIdMatchSelection(
+  meshBoneId: string | null,
+  selectedBoneId: string | null,
+): boolean {
+  if (!meshBoneId || !selectedBoneId) return false;
+  if (meshBoneId === selectedBoneId) return true;
+  const children = BONE_GROUP_CHILDREN[selectedBoneId];
+  return Boolean(children && children.includes(meshBoneId));
+}
 
 export const BONES_BY_ID: Record<string, BoneStructure> = Object.fromEntries(
   BONES_DATA.map((bone) => [bone.id, bone]),

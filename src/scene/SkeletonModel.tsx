@@ -7,13 +7,17 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { useViewerStore } from '../store/useViewerStore';
 import type { BoneSideAvailability } from '../store/useViewerStore';
 import { useQuizStore } from '../store/useQuizStore';
-import { BONES_BY_ID } from '../data/bones';
+import { BONES_BY_ID, doesBoneIdMatchSelection } from '../data/bones';
 import { AUXILIARY_STRUCTURES, resolveMeshToBone } from '../data/meshMap';
 import {
   getKeyPalpationLandmarks,
   getLandmarksForSelection,
   loadLandmarksOnce,
 } from '../data/landmarks';
+import {
+  isBoneInRegionFocus,
+  isLandmarkInRegionFocus,
+} from '../data/regionFocus';
 import { LandmarkPins } from './LandmarkPins';
 import { buildGeometryBvh, ensureBvhPatched } from '../utils/bvhSetup';
 import {
@@ -187,6 +191,8 @@ export function SkeletonModel() {
   const palpationMode = useViewerStore((s) => s.palpationMode);
   const selectedLandmarkId = useViewerStore((s) => s.selectedLandmarkId);
   const landmarkFocusSeq = useViewerStore((s) => s.landmarkFocusSeq);
+  const activeRegionFocus = useViewerStore((s) => s.activeRegionFocus);
+  const regionFocusSeq = useViewerStore((s) => s.regionFocusSeq);
 
   const quizStage = useQuizStore((s) => s.stage);
   const quizConfig = useQuizStore((s) => s.config);
@@ -207,10 +213,13 @@ export function SkeletonModel() {
 
   const isQuizActive = quizStage === 'active';
   const isMuscleIsolated = isIsolated && selectedSystem === 'muscle';
+  const isNerveOrJointIsolated =
+    isIsolated && (selectedSystem === 'nerve' || selectedSystem === 'joint');
   const effectiveSkeletonVisible =
     isQuizActive ||
     showSkeleton ||
-    (isMuscleIsolated && showReferenceSkeletonOnMuscleIsolate);
+    (isMuscleIsolated && showReferenceSkeletonOnMuscleIsolate) ||
+    isNerveOrJointIsolated;
 
   // Palpasyon pinleri yalnızca İskelet görünürken ve sınav dışındayken aktiftir
   const visibleLandmarks = useMemo<AnatomicalLandmark[]>(() => {
@@ -224,7 +233,9 @@ export function SkeletonModel() {
       return [];
     }
     if (palpationMode) {
-      return getKeyPalpationLandmarks(landmarks, hiddenMeshNames);
+      return getKeyPalpationLandmarks(landmarks, hiddenMeshNames).filter((lm) =>
+        isLandmarkInRegionFocus(lm, activeRegionFocus),
+      );
     }
     if (!showSelectedLandmarks || selectedSystem !== 'bone') {
       return [];
@@ -235,7 +246,7 @@ export function SkeletonModel() {
       selectedAuxiliaryId,
       hiddenMeshNames,
       keyOnly: !showAllLandmarkDetails,
-    });
+    }).filter((lm) => isLandmarkInRegionFocus(lm, activeRegionFocus));
   }, [
     isQuizActive,
     showSkeleton,
@@ -250,6 +261,7 @@ export function SkeletonModel() {
     selectedBoneId,
     selectedAuxiliaryId,
     hiddenMeshNames,
+    activeRegionFocus,
   ]);
 
   // Birleşik raycaster için güncel pin referanslarını paylaş
@@ -514,21 +526,27 @@ export function SkeletonModel() {
     if (isQuizActive) {
       setLabelAnchor(null);
       const question = quizQuestions[quizIndex];
+      const isBoneQuizQuestion = question?.system === 'bone';
 
       for (const item of indexed) {
         const isTargetMesh = Boolean(
-          question &&
-            item.boneId === question.targetBoneId &&
+          isBoneQuizQuestion &&
+            question &&
+            doesBoneIdMatchSelection(item.boneId, question.targetId) &&
             (question.targetSide === null || item.side === question.targetSide),
         );
 
         const isPickedWrongMesh = Boolean(
-          quizCurrentAnswer &&
+          isBoneQuizQuestion &&
+            quizCurrentAnswer &&
             quizCurrentAnswer.status === 'wrong' &&
             (quizCurrentAnswer.pickedMeshName
               ? item.meshName === quizCurrentAnswer.pickedMeshName
-              : quizCurrentAnswer.pickedBoneId &&
-                item.boneId === quizCurrentAnswer.pickedBoneId),
+              : quizCurrentAnswer.pickedOptionId &&
+                doesBoneIdMatchSelection(
+                  item.boneId,
+                  quizCurrentAnswer.pickedOptionId,
+                )),
         );
 
         const isHidden =
@@ -540,7 +558,29 @@ export function SkeletonModel() {
         for (const snap of item.materials) {
           const std = snap.material as THREE.MeshStandardMaterial;
 
-          if (quizCurrentAnswer) {
+          if (!isBoneQuizQuestion) {
+            // Kas, bağ veya sinir sorusunda iskelet belirlenen referans opaklıkta kalır
+            if (snap.color && 'color' in std && std.color instanceof THREE.Color) {
+              std.color.copy(snap.color);
+            }
+            if (
+              snap.emissive &&
+              'emissive' in std &&
+              std.emissive instanceof THREE.Color
+            ) {
+              std.emissive.copy(snap.emissive);
+              std.emissiveIntensity = snap.emissiveIntensity;
+            }
+            if (skeletonOpacity < 100) {
+              snap.material.opacity = baseOpacity;
+              snap.material.transparent = true;
+              snap.material.depthWrite = baseOpacity > 0.85;
+            } else {
+              snap.material.opacity = snap.opacity;
+              snap.material.transparent = snap.transparent;
+              snap.material.depthWrite = snap.depthWrite;
+            }
+          } else if (quizCurrentAnswer) {
             if (isTargetMesh) {
               applyMaterialTint(
                 snap,
@@ -573,7 +613,7 @@ export function SkeletonModel() {
               snap.material.transparent = snap.transparent;
               snap.material.depthWrite = snap.depthWrite;
             }
-          } else if (quizConfig.mode === 'identify_from_3d') {
+          } else if (quizConfig.mode !== 'find_on_3d') {
             if (isTargetMesh) {
               applyMaterialTint(
                 snap,
@@ -638,7 +678,9 @@ export function SkeletonModel() {
     let selectedCount = 0;
 
     for (const item of indexed) {
-      const isHidden = hiddenSet.has(item.meshName);
+      const isHidden =
+        hiddenSet.has(item.meshName) ||
+        !isBoneInRegionFocus(item.boneId, item.auxiliaryId, activeRegionFocus);
       item.mesh.visible = !isHidden;
       if (isHidden) continue;
 
@@ -647,7 +689,7 @@ export function SkeletonModel() {
         (selectedMeshName
           ? item.meshName === selectedMeshName
           : selectedBoneId
-            ? item.boneId === selectedBoneId
+            ? doesBoneIdMatchSelection(item.boneId, selectedBoneId)
             : Boolean(selectedAuxiliaryId && item.auxiliaryId === selectedAuxiliaryId));
 
       if (isSelected) {
@@ -660,8 +702,8 @@ export function SkeletonModel() {
 
         if (isSelected) {
           applyMaterialTint(snap, HIGHLIGHT_COLOR, 0.68, HIGHLIGHT_EMISSIVE, 0.58);
-        } else if (isMuscleIsolated) {
-          // Kas izole edildiğinde referans iskelet (%35 opaklıkta kemik tutunmasını gösterir)
+        } else if (isMuscleIsolated || isNerveOrJointIsolated) {
+          // Kas, sinir veya eklem izole edildiğinde referans iskelet hafif saydam kalır
           if (snap.color && 'color' in std && std.color instanceof THREE.Color) {
             std.color.copy(snap.color);
           }
@@ -759,7 +801,9 @@ export function SkeletonModel() {
     loadedScene,
     effectiveSkeletonVisible,
     isMuscleIsolated,
+    isNerveOrJointIsolated,
     hiddenMeshNames,
+    activeRegionFocus,
     selectedSystem,
     selectedBoneId,
     selectedAuxiliaryId,
@@ -790,7 +834,7 @@ export function SkeletonModel() {
     const matchingMeshes = indexedMeshesRef.current.filter((item) => {
       if (hiddenSet.has(item.meshName)) return false;
       if (selectedMeshName) return item.meshName === selectedMeshName;
-      if (selectedBoneId) return item.boneId === selectedBoneId;
+      if (selectedBoneId) return doesBoneIdMatchSelection(item.boneId, selectedBoneId);
       if (selectedAuxiliaryId) return item.auxiliaryId === selectedAuxiliaryId;
       return false;
     });
@@ -820,12 +864,12 @@ export function SkeletonModel() {
     focusOnBounds,
   ]);
 
-  // 4) Sınav odaklanması
+  // 4) Sınav odaklanması (Kemik soruları)
   useEffect(() => {
-    if (!quizFocusRequest || !loadedScene) return;
+    if (!quizFocusRequest || quizFocusRequest.system !== 'bone' || !loadedScene) return;
 
     const matchingMeshes = indexedMeshesRef.current.filter((item) => {
-      if (item.boneId !== quizFocusRequest.boneId) return false;
+      if (!doesBoneIdMatchSelection(item.boneId, quizFocusRequest.targetId)) return false;
       if (quizFocusRequest.side !== null && item.side !== quizFocusRequest.side) {
         return false;
       }
@@ -848,6 +892,31 @@ export function SkeletonModel() {
     const maxSpan = Math.max(size.x, size.y, size.z);
     focusOnBounds([center.x, center.y, center.z], Math.max(maxSpan * 0.62, 0.16));
   }, [quizFocusRequest, loadedScene, focusOnBounds]);
+
+  // 4b) Bölgesel Odak Modu kamera çerçevelemesi
+  useEffect(() => {
+    if (regionFocusSeq === 0 || activeRegionFocus === 'all' || !loadedScene) return;
+
+    const hiddenSet = new Set(useViewerStore.getState().hiddenMeshNames);
+    const matching = indexedMeshesRef.current.filter(
+      (item) =>
+        !hiddenSet.has(item.meshName) &&
+        isBoneInRegionFocus(item.boneId, item.auxiliaryId, activeRegionFocus),
+    );
+    if (matching.length === 0) return;
+
+    const box = new THREE.Box3();
+    for (const item of matching) box.expandByObject(item.mesh);
+    if (box.isEmpty()) return;
+
+    const center = new THREE.Vector3();
+    const size = new THREE.Vector3();
+    box.getCenter(center);
+    box.getSize(size);
+
+    const maxSpan = Math.max(size.x, size.y, size.z);
+    focusOnBounds([center.x, center.y, center.z], Math.max(maxSpan * 0.56, 0.22));
+  }, [regionFocusSeq, activeRegionFocus, loadedScene, focusOnBounds]);
 
   // 5) Seçili 3D çıkıntı (landmark) noktasına odaklanma
   useEffect(() => {

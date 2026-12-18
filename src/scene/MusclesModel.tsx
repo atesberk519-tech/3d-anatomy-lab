@@ -8,6 +8,7 @@ import { useViewerStore } from '../store/useViewerStore';
 import { useQuizStore } from '../store/useQuizStore';
 import { MUSCLES_BY_ID } from '../data/muscles';
 import { resolveMuscleMesh } from '../data/muscleMeshMap';
+import { isMuscleInRegionFocus } from '../data/regionFocus';
 import { buildGeometryBvh, ensureBvhPatched } from '../utils/bvhSetup';
 import {
   applyMaterialTint,
@@ -26,6 +27,12 @@ const DRACO_PATH = '/draco/';
 
 const MUSCLE_HIGHLIGHT_COLOR = new THREE.Color('#38bdf8');
 const MUSCLE_HIGHLIGHT_EMISSIVE = new THREE.Color('#0284c7');
+const QUIZ_PROMPT_COLOR = new THREE.Color('#fbbf24');
+const QUIZ_PROMPT_EMISSIVE = new THREE.Color('#d97706');
+const QUIZ_CORRECT_COLOR = new THREE.Color('#4ade80');
+const QUIZ_CORRECT_EMISSIVE = new THREE.Color('#15803d');
+const QUIZ_WRONG_COLOR = new THREE.Color('#f87171');
+const QUIZ_WRONG_EMISSIVE = new THREE.Color('#b91c1c');
 const DIM_TINT = new THREE.Color('#1e293b');
 
 interface FloatingLabelAnchor {
@@ -66,8 +73,11 @@ export function MusclesModel() {
   const selectedPartLabel = useViewerStore((s) => s.selectedPartLabel);
   const selectedSide = useViewerStore((s) => s.selectedSide);
   const isIsolated = useViewerStore((s) => s.isIsolated);
+  const nerveIsolatedMuscleIds = useViewerStore((s) => s.nerveIsolatedMuscleIds);
   const show3DLabel = useViewerStore((s) => s.show3DLabel);
   const focusRequestSeq = useViewerStore((s) => s.focusRequestSeq);
+  const activeRegionFocus = useViewerStore((s) => s.activeRegionFocus);
+  const quizFocusRequest = useViewerStore((s) => s.quizFocusRequest);
 
   const setMusclesStatus = useViewerStore((s) => s.setMusclesStatus);
   const setMusclesLoadProgress = useViewerStore((s) => s.setMusclesLoadProgress);
@@ -76,8 +86,15 @@ export function MusclesModel() {
   const focusOnBounds = useViewerStore((s) => s.focusOnBounds);
 
   const quizStage = useQuizStore((s) => s.stage);
+  const quizConfig = useQuizStore((s) => s.config);
+  const quizQuestions = useQuizStore((s) => s.questions);
+  const quizIndex = useQuizStore((s) => s.currentIndex);
+  const quizCurrentAnswer = useQuizStore((s) => s.currentAnswer);
+
   const isQuizActive = quizStage === 'active';
-  const effectiveVisible = showMuscles && !isQuizActive;
+  const activeQuizQuestion = isQuizActive ? quizQuestions[quizIndex] : null;
+  const isMuscleQuizActive = isQuizActive && activeQuizQuestion?.system === 'muscle';
+  const effectiveVisible = showMuscles && (!isQuizActive || isMuscleQuizActive);
 
   // 1) Lazy-load `/models/muscles.glb` yalnızca ilk kez istendiğinde
   useEffect(() => {
@@ -267,10 +284,97 @@ export function MusclesModel() {
     groupRef.current?.updateWorldMatrix(true, true);
 
     const hiddenSet = new Set(hiddenMeshNames);
+
+    // A) KAS SINAVI GÖRSEL DURUMU
+    if (isMuscleQuizActive && activeQuizQuestion) {
+      setLabelAnchor(null);
+      for (const item of indexed) {
+        const isFasciaHidden = item.category === 'fascia';
+        const isTarget = item.muscleId === activeQuizQuestion.targetId;
+        const isPickedWrong = Boolean(
+          quizCurrentAnswer &&
+            quizCurrentAnswer.status === 'wrong' &&
+            (quizCurrentAnswer.pickedMeshName
+              ? item.meshName === quizCurrentAnswer.pickedMeshName
+              : quizCurrentAnswer.pickedOptionId &&
+                item.muscleId === quizCurrentAnswer.pickedOptionId),
+        );
+        const isHidden =
+          isFasciaHidden ||
+          (hiddenSet.has(item.meshName) && !(quizCurrentAnswer && isTarget));
+
+        item.mesh.visible = !isHidden;
+        if (isHidden) continue;
+
+        for (const snap of item.materials) {
+          const std = snap.material as THREE.MeshStandardMaterial;
+          if (quizCurrentAnswer) {
+            if (isTarget) {
+              applyMaterialTint(snap, QUIZ_CORRECT_COLOR, 0.72, QUIZ_CORRECT_EMISSIVE, 0.65);
+            } else if (isPickedWrong) {
+              applyMaterialTint(snap, QUIZ_WRONG_COLOR, 0.74, QUIZ_WRONG_EMISSIVE, 0.62);
+            } else {
+              if (snap.color && 'color' in std && std.color instanceof THREE.Color) {
+                std.color.copy(snap.color).lerp(DIM_TINT, 0.45);
+              }
+              if (snap.emissive && 'emissive' in std && std.emissive instanceof THREE.Color) {
+                std.emissive.copy(snap.emissive);
+                std.emissiveIntensity = snap.emissiveIntensity;
+              }
+              snap.material.opacity = snap.opacity;
+              snap.material.transparent = snap.transparent;
+              snap.material.depthWrite = snap.depthWrite;
+            }
+          } else if (quizConfig.mode !== 'find_on_3d') {
+            if (isTarget) {
+              applyMaterialTint(snap, QUIZ_PROMPT_COLOR, 0.72, QUIZ_PROMPT_EMISSIVE, 0.68);
+            } else {
+              if (snap.color && 'color' in std && std.color instanceof THREE.Color) {
+                std.color.copy(snap.color).lerp(DIM_TINT, 0.4);
+              }
+              if (snap.emissive && 'emissive' in std && std.emissive instanceof THREE.Color) {
+                std.emissive.copy(snap.emissive);
+                std.emissiveIntensity = snap.emissiveIntensity;
+              }
+              snap.material.opacity = snap.opacity;
+              snap.material.transparent = snap.transparent;
+              snap.material.depthWrite = snap.depthWrite;
+            }
+          } else {
+            if (snap.color && 'color' in std && std.color instanceof THREE.Color) {
+              std.color.copy(snap.color);
+            }
+            if (snap.emissive && 'emissive' in std && std.emissive instanceof THREE.Color) {
+              std.emissive.copy(snap.emissive);
+              std.emissiveIntensity = snap.emissiveIntensity;
+            }
+            snap.material.opacity = snap.opacity;
+            snap.material.transparent = snap.transparent;
+            snap.material.depthWrite = snap.depthWrite;
+          }
+          snap.material.needsUpdate = true;
+        }
+      }
+      invalidate();
+      return;
+    }
+
     const hasMuscleSelection =
       selectedSystem === 'muscle' &&
       Boolean(selectedMuscleId || selectedMeshName);
     const isBoneIsolated = isIsolated && selectedSystem === 'bone';
+    const isJointIsolated = isIsolated && selectedSystem === 'joint';
+    const isNerveWithMusclesIsolated =
+      isIsolated &&
+      selectedSystem === 'nerve' &&
+      nerveIsolatedMuscleIds.length > 0;
+    const isPlainNerveIsolated =
+      isIsolated &&
+      selectedSystem === 'nerve' &&
+      nerveIsolatedMuscleIds.length === 0;
+    const nerveMuscleSet = isNerveWithMusclesIsolated
+      ? new Set(nerveIsolatedMuscleIds)
+      : null;
     const isMuscleIsolated = isIsolated && hasMuscleSelection;
     const baseOpacity = musclesOpacity / 100;
 
@@ -280,6 +384,7 @@ export function MusclesModel() {
     for (const item of indexed) {
       const isUserHidden = hiddenSet.has(item.meshName);
       const isFasciaHidden = item.category === 'fascia' && !showFascia;
+      const inRegion = isMuscleInRegionFocus(item.muscleId, activeRegionFocus);
 
       const isSelected =
         hasMuscleSelection &&
@@ -287,11 +392,20 @@ export function MusclesModel() {
           ? item.meshName === selectedMeshName
           : Boolean(selectedMuscleId && item.muscleId === selectedMuscleId));
 
-      // Kemik izole edildiyse tüm kaslar gizlenir; kas izole edildiyse yalnızca seçili kas görünür kalır
+      const isInnervatedBySelectedNerve = Boolean(
+        nerveMuscleSet && item.muscleId && nerveMuscleSet.has(item.muscleId),
+      );
+
+      // Kemik/eklem/yalın sinir izole edildiyse tüm kaslar gizlenir;
+      // "Sinir + İlgili Kaslar" izole edildiyse yalnızca innerve edilen kaslar yarı saydam görünür
       const visible =
+        inRegion &&
         !isUserHidden &&
         !isFasciaHidden &&
         !isBoneIsolated &&
+        !isJointIsolated &&
+        !isPlainNerveIsolated &&
+        (!isNerveWithMusclesIsolated || isInnervatedBySelectedNerve) &&
         (!isMuscleIsolated || isSelected);
 
       item.mesh.visible = visible;
@@ -330,7 +444,11 @@ export function MusclesModel() {
             std.emissiveIntensity = snap.emissiveIntensity;
           }
 
-          if (musclesOpacity < 100) {
+          if (isNerveWithMusclesIsolated) {
+            snap.material.opacity = 0.48;
+            snap.material.transparent = true;
+            snap.material.depthWrite = false;
+          } else if (musclesOpacity < 100) {
             snap.material.opacity = baseOpacity;
             snap.material.transparent = true;
             snap.material.depthWrite = baseOpacity > 0.85;
@@ -377,6 +495,7 @@ export function MusclesModel() {
     effectiveVisible,
     modelTransform,
     hiddenMeshNames,
+    activeRegionFocus,
     showFascia,
     musclesOpacity,
     selectedSystem,
@@ -385,8 +504,42 @@ export function MusclesModel() {
     selectedPartLabel,
     selectedSide,
     isIsolated,
+    nerveIsolatedMuscleIds,
+    isMuscleQuizActive,
+    activeQuizQuestion,
+    quizConfig.mode,
+    quizCurrentAnswer,
     invalidate,
   ]);
+
+  // 2b) Kas sınavı odaklanması
+  useEffect(() => {
+    if (
+      !quizFocusRequest ||
+      quizFocusRequest.system !== 'muscle' ||
+      !loadedScene ||
+      !effectiveVisible
+    ) {
+      return;
+    }
+    groupRef.current?.updateWorldMatrix(true, true);
+    const matches = indexedRef.current.filter(
+      (item) =>
+        item.category !== 'fascia' && item.muscleId === quizFocusRequest.targetId,
+    );
+    if (matches.length === 0) return;
+
+    const box = new THREE.Box3();
+    for (const item of matches) box.expandByObject(item.mesh);
+    if (box.isEmpty()) return;
+
+    const center = new THREE.Vector3();
+    const size = new THREE.Vector3();
+    box.getCenter(center);
+    box.getSize(size);
+    const maxSpan = Math.max(size.x, size.y, size.z);
+    focusOnBounds([center.x, center.y, center.z], Math.max(maxSpan * 0.62, 0.16));
+  }, [quizFocusRequest, loadedScene, effectiveVisible, focusOnBounds]);
 
   // 3) Kas listeden seçildiğinde veya lazy-load yeni tamamlandığında kamerayı o kasa odakla
   useEffect(() => {

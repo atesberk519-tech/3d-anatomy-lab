@@ -6,7 +6,14 @@ export type ProceduralMaterialKind =
   | 'tooth'
   | 'muscle'
   | 'tendon'
-  | 'fascia';
+  | 'fascia'
+  | 'ligament'
+  | 'capsule'
+  | 'disc_meniscus'
+  | 'bursa'
+  | 'nerve'
+  | 'ganglion'
+  | 'spinal_cord';
 
 interface TextureBundle {
   map: THREE.CanvasTexture;
@@ -359,18 +366,170 @@ function buildFasciaBundle(): TextureBundle {
   };
 }
 
+function buildLigamentBundle(): TextureBundle {
+  const size = 256;
+  const rng = createRng(612341);
+
+  const [mapCanvas, mapCtx] = createCanvas(size);
+  mapCtx.fillStyle = '#e4dbc8';
+  mapCtx.fillRect(0, 0, size, size);
+  for (let x = 0; x < size; x += 2) {
+    const bright = rng() > 0.42;
+    mapCtx.fillStyle = bright
+      ? `rgba(252, 248, 238, ${0.18 + rng() * 0.14})`
+      : `rgba(186, 173, 148, ${0.15 + rng() * 0.12})`;
+    mapCtx.fillRect(x, 0, 1.5, size);
+  }
+
+  const [bumpCanvas, bumpCtx] = createCanvas(size);
+  bumpCtx.fillStyle = '#808080';
+  bumpCtx.fillRect(0, 0, size, size);
+  for (let x = 0; x < size; x += 2) {
+    const v = Math.floor(110 + rng() * 38);
+    bumpCtx.fillStyle = `rgb(${v},${v},${v})`;
+    bumpCtx.fillRect(x, 0, 2, size);
+  }
+
+  const [roughCanvas, roughCtx] = createCanvas(size);
+  roughCtx.fillStyle = '#868686';
+  roughCtx.fillRect(0, 0, size, size);
+
+  return {
+    map: finalizeTexture(mapCanvas, true, 1),
+    bumpMap: finalizeTexture(bumpCanvas, false, 1),
+    roughnessMap: finalizeTexture(roughCanvas, false, 1),
+    roughness: 0.44,
+    metalness: 0.02,
+    bumpScale: 0.0022,
+    baseTint: new THREE.Color('#efe7d6'),
+  };
+}
+
+function buildCapsuleBundle(): TextureBundle {
+  const size = 256;
+  const rng = createRng(723451);
+
+  const [mapCanvas, mapCtx] = createCanvas(size);
+  mapCtx.fillStyle = '#d8d5cc';
+  mapCtx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 180; i += 1) {
+    const x = rng() * size;
+    const y = rng() * size;
+    mapCtx.fillStyle =
+      rng() > 0.5 ? 'rgba(244, 240, 232, 0.14)' : 'rgba(164, 160, 152, 0.12)';
+    mapCtx.fillRect(x, y, 4, 2);
+  }
+
+  const [bumpCanvas, bumpCtx] = createCanvas(size);
+  bumpCtx.fillStyle = '#808080';
+  bumpCtx.fillRect(0, 0, size, size);
+
+  const [roughCanvas, roughCtx] = createCanvas(size);
+  roughCtx.fillStyle = '#a4a4a4';
+  roughCtx.fillRect(0, 0, size, size);
+
+  return {
+    map: finalizeTexture(mapCanvas, true, 1),
+    bumpMap: finalizeTexture(bumpCanvas, false, 1),
+    roughnessMap: finalizeTexture(roughCanvas, false, 1),
+    roughness: 0.58,
+    metalness: 0.01,
+    bumpScale: 0.0012,
+    baseTint: new THREE.Color('#e2dfd6'),
+  };
+}
+
+function buildBursaBundle(): TextureBundle {
+  const size = 128;
+  const [mapCanvas, mapCtx] = createCanvas(size);
+  mapCtx.fillStyle = '#a7c8d1';
+  mapCtx.fillRect(0, 0, size, size);
+
+  const [bumpCanvas, bumpCtx] = createCanvas(size);
+  bumpCtx.fillStyle = '#808080';
+  bumpCtx.fillRect(0, 0, size, size);
+
+  const [roughCanvas, roughCtx] = createCanvas(size);
+  roughCtx.fillStyle = '#707070';
+  roughCtx.fillRect(0, 0, size, size);
+
+  return {
+    map: finalizeTexture(mapCanvas, true, 1),
+    bumpMap: finalizeTexture(bumpCanvas, false, 1),
+    roughnessMap: finalizeTexture(roughCanvas, false, 1),
+    roughness: 0.36,
+    metalness: 0.02,
+    bumpScale: 0.0006,
+    baseTint: new THREE.Color('#b8d7df'),
+  };
+}
+
+function buildNerveBundle(
+  baseHex: string,
+  tintHex: string,
+  seed: number,
+  roughness: number,
+): TextureBundle {
+  const size = 256;
+  const rng = createRng(seed);
+
+  const [mapCanvas, mapCtx] = createCanvas(size);
+  mapCtx.fillStyle = baseHex;
+  mapCtx.fillRect(0, 0, size, size);
+
+  // İnce fasikül / epinöryum lif çizgileri
+  for (let x = 0; x < size; x += 2) {
+    mapCtx.fillStyle =
+      rng() > 0.45
+        ? `rgba(255, 248, 214, ${0.14 + rng() * 0.12})`
+        : `rgba(161, 118, 22, ${0.12 + rng() * 0.1})`;
+    mapCtx.fillRect(x, 0, 1.5, size);
+  }
+
+  const [bumpCanvas, bumpCtx] = createCanvas(size);
+  bumpCtx.fillStyle = '#808080';
+  bumpCtx.fillRect(0, 0, size, size);
+  for (let x = 0; x < size; x += 2) {
+    const v = Math.floor(114 + rng() * 28);
+    bumpCtx.fillStyle = `rgb(${v},${v},${v})`;
+    bumpCtx.fillRect(x, 0, 2, size);
+  }
+
+  const [roughCanvas, roughCtx] = createCanvas(size);
+  roughCtx.fillStyle = '#7e7e7e';
+  roughCtx.fillRect(0, 0, size, size);
+
+  return {
+    map: finalizeTexture(mapCanvas, true, 1),
+    bumpMap: finalizeTexture(bumpCanvas, false, 1),
+    roughnessMap: finalizeTexture(roughCanvas, false, 1),
+    roughness,
+    metalness: 0.03,
+    bumpScale: 0.0014,
+    baseTint: new THREE.Color(tintHex),
+  };
+}
+
 export function getProceduralTextureBundle(
   kind: ProceduralMaterialKind,
 ): TextureBundle | null {
   if (typeof document === 'undefined') return null;
   if (!cachedLibrary) {
+    const cartilageBundle = buildCartilageBundle();
     cachedLibrary = {
       bone: buildBoneBundle(),
-      cartilage: buildCartilageBundle(),
+      cartilage: cartilageBundle,
       tooth: buildToothBundle(),
       muscle: buildMuscleBundle(),
       tendon: buildTendonBundle(),
       fascia: buildFasciaBundle(),
+      ligament: buildLigamentBundle(),
+      capsule: buildCapsuleBundle(),
+      disc_meniscus: cartilageBundle,
+      bursa: buildBursaBundle(),
+      nerve: buildNerveBundle('#e8be3a', '#f7d55c', 819201, 0.38),
+      ganglion: buildNerveBundle('#d99326', '#f2b144', 829201, 0.42),
+      spinal_cord: buildNerveBundle('#f0e2b6', '#f7ecc9', 839201, 0.46),
     };
   }
   return cachedLibrary[kind];

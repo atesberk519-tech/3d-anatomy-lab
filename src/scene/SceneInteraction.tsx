@@ -6,6 +6,8 @@ import { useQuizStore } from '../store/useQuizStore';
 import { resolveMeshToBone } from '../data/meshMap';
 import { resolveMuscleMesh } from '../data/muscleMeshMap';
 import { resolveInsertionMesh } from '../data/insertionMap';
+import { resolveJointMesh } from '../data/jointMeshMap';
+import { resolveNerveMesh } from '../data/nerveMeshMap';
 import { sceneRegistry } from './sceneRegistry';
 
 const TAP_MOVEMENT_THRESHOLD_PX = 7;
@@ -30,7 +32,25 @@ export function SceneInteraction() {
     const hiddenSet = new Set(state.hiddenMeshNames);
     const targets: string[] = [];
 
-    if (state.selectedSystem === 'muscle') {
+    if (state.selectedSystem === 'joint') {
+      for (const item of sceneRegistry.jointMeshes) {
+        if (hiddenSet.has(item.meshName)) continue;
+        if (state.selectedMeshName) {
+          if (item.meshName === state.selectedMeshName) targets.push(item.meshName);
+        } else if (state.selectedJointId && item.jointId === state.selectedJointId) {
+          targets.push(item.meshName);
+        }
+      }
+    } else if (state.selectedSystem === 'nerve') {
+      for (const item of sceneRegistry.nerveMeshes) {
+        if (hiddenSet.has(item.meshName)) continue;
+        if (state.selectedMeshName) {
+          if (item.meshName === state.selectedMeshName) targets.push(item.meshName);
+        } else if (state.selectedNerveId && item.nerveId === state.selectedNerveId) {
+          targets.push(item.meshName);
+        }
+      }
+    } else if (state.selectedSystem === 'muscle') {
       for (const item of sceneRegistry.muscleMeshes) {
         if (hiddenSet.has(item.meshName)) continue;
         if (item.category === 'fascia' && !state.showFascia) continue;
@@ -105,14 +125,37 @@ export function SceneInteraction() {
       const quizState = useQuizStore.getState();
       const hiddenSet = new Set(viewerState.hiddenMeshNames);
 
-      // A) SINAV MODU — yalnızca görünür iskelet mesh'leri taranır
+      // A) SINAV MODU — aktif sorunun sistemine ait görünür mesh'ler taranır
       if (quizState.stage === 'active') {
-        const visibleBoneMeshes = sceneRegistry.skeletonMeshes
-          .filter((item) => item.mesh.visible && !hiddenSet.has(item.meshName))
-          .map((item) => item.mesh);
+        const question = quizState.questions[quizState.currentIndex];
+        if (!question) return;
 
-        if (visibleBoneMeshes.length === 0) return;
-        const hits = raycaster.intersectObjects(visibleBoneMeshes, false);
+        let targetMeshes: THREE.Mesh[] = [];
+        if (question.system === 'bone') {
+          targetMeshes = sceneRegistry.skeletonMeshes
+            .filter((item) => item.mesh.visible && !hiddenSet.has(item.meshName))
+            .map((item) => item.mesh);
+        } else if (question.system === 'muscle') {
+          targetMeshes = sceneRegistry.muscleMeshes
+            .filter(
+              (item) =>
+                item.mesh.visible &&
+                item.category !== 'fascia' &&
+                !hiddenSet.has(item.meshName),
+            )
+            .map((item) => item.mesh);
+        } else if (question.system === 'joint') {
+          targetMeshes = sceneRegistry.jointMeshes
+            .filter((item) => item.mesh.visible && !hiddenSet.has(item.meshName))
+            .map((item) => item.mesh);
+        } else {
+          targetMeshes = sceneRegistry.nerveMeshes
+            .filter((item) => item.mesh.visible && !hiddenSet.has(item.meshName))
+            .map((item) => item.mesh);
+        }
+
+        if (targetMeshes.length === 0) return;
+        const hits = raycaster.intersectObjects(targetMeshes, false);
         if (hits.length === 0) return;
 
         const hitMesh = hits[0].object;
@@ -122,6 +165,10 @@ export function SceneInteraction() {
           (typeof hitMesh.userData?.anatomyRawName === 'string' &&
             hitMesh.userData.anatomyRawName) ||
           hitMesh.name;
+        const rawMatName =
+          typeof hitMesh.userData?.anatomyRawMaterialName === 'string'
+            ? hitMesh.userData.anatomyRawMaterialName
+            : '';
 
         if (quizState.quizHideMode) {
           viewerState.hideMeshBatch([rawName], false);
@@ -132,13 +179,43 @@ export function SceneInteraction() {
           quizState.config.mode === 'find_on_3d' &&
           quizState.currentAnswer === null
         ) {
-          const match = resolveMeshToBone(rawName);
-          quizState.submit3DAnswer(
-            rawName,
-            match.boneId,
-            match.side,
-            match.displayPartName,
-          );
+          if (question.system === 'bone') {
+            const match = resolveMeshToBone(rawName);
+            quizState.submit3DAnswer(
+              'bone',
+              rawName,
+              match.boneId,
+              match.side,
+              match.displayPartName,
+            );
+          } else if (question.system === 'muscle') {
+            const match = resolveMuscleMesh(rawName);
+            quizState.submit3DAnswer(
+              'muscle',
+              rawName,
+              match.muscleId,
+              match.side,
+              match.displayPartName,
+            );
+          } else if (question.system === 'joint') {
+            const match = resolveJointMesh(rawName, rawMatName);
+            quizState.submit3DAnswer(
+              'joint',
+              rawName,
+              match.jointId,
+              match.side,
+              match.displayPartName,
+            );
+          } else {
+            const match = resolveNerveMesh(rawName, rawMatName);
+            quizState.submit3DAnswer(
+              'nerve',
+              rawName,
+              match.nerveId,
+              match.side,
+              match.displayPartName,
+            );
+          }
         }
         return;
       }
@@ -168,15 +245,31 @@ export function SceneInteraction() {
       const hasSel = Boolean(
         viewerState.selectedBoneId ||
           viewerState.selectedMuscleId ||
+          viewerState.selectedJointId ||
+          viewerState.selectedNerveId ||
           viewerState.selectedMeshName ||
           viewerState.selectedAuxiliaryId,
       );
 
-      // 2) Tüm görünür, gizlenmemiş tutunma izi + kas + iskelet mesh'lerini tek dizide topla
+      // 2) Tüm görünür, gizlenmemiş sinir + tutunma izi + eklem/bağ + kas + iskelet mesh'lerini tek dizide topla
       const candidateMeshes: THREE.Mesh[] = [];
+
+      if (viewerState.showNerves) {
+        for (const item of sceneRegistry.nerveMeshes) {
+          if (!item.mesh.visible || hiddenSet.has(item.meshName)) continue;
+          candidateMeshes.push(item.mesh);
+        }
+      }
 
       if (viewerState.showInsertions) {
         for (const item of sceneRegistry.insertionMeshes) {
+          if (!item.mesh.visible || hiddenSet.has(item.meshName)) continue;
+          candidateMeshes.push(item.mesh);
+        }
+      }
+
+      if (viewerState.showJoints) {
+        for (const item of sceneRegistry.jointMeshes) {
           if (!item.mesh.visible || hiddenSet.has(item.meshName)) continue;
           candidateMeshes.push(item.mesh);
         }
@@ -199,7 +292,7 @@ export function SceneInteraction() {
           if (!item.mesh.visible || hiddenSet.has(item.meshName)) continue;
           // İzolasyon açıkken hayalet kemikler tıklamayı yakalamasın
           if (viewerState.isIsolated && hasSel) {
-            if (viewerState.selectedSystem === 'muscle') continue;
+            if (viewerState.selectedSystem !== 'bone') continue;
             if (viewerState.selectedMeshName) {
               if (item.meshName !== viewerState.selectedMeshName) continue;
             } else if (viewerState.selectedBoneId) {
@@ -231,7 +324,33 @@ export function SceneInteraction() {
           hitMesh.userData.anatomyRawName) ||
         hitMesh.name;
 
-      if (hitMesh.userData?.anatomySystem === 'insertion') {
+      if (hitMesh.userData?.anatomySystem === 'nerve') {
+        const rawMatName =
+          typeof hitMesh.userData?.anatomyRawMaterialName === 'string'
+            ? hitMesh.userData.anatomyRawMaterialName
+            : '';
+        const match = resolveNerveMesh(rawName, rawMatName);
+        viewerState.selectNerveMeshFromScene(
+          rawName,
+          match.nerveId,
+          match.materialKind,
+          match.side,
+          match.displayPartName,
+        );
+      } else if (hitMesh.userData?.anatomySystem === 'joint') {
+        const rawMatName =
+          typeof hitMesh.userData?.anatomyRawMaterialName === 'string'
+            ? hitMesh.userData.anatomyRawMaterialName
+            : '';
+        const match = resolveJointMesh(rawName, rawMatName);
+        viewerState.selectJointMeshFromScene(
+          rawName,
+          match.jointId,
+          match.structureType,
+          match.side,
+          match.displayPartName,
+        );
+      } else if (hitMesh.userData?.anatomySystem === 'insertion') {
         const rawMatName =
           typeof hitMesh.userData?.anatomyRawMaterialName === 'string'
             ? hitMesh.userData.anatomyRawMaterialName

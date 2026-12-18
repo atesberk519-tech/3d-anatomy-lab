@@ -38,12 +38,22 @@ export function TopBar({ isListOpen, onToggleList }: TopBarProps) {
   const insertionsStatus = useViewerStore((s) => s.insertionsStatus);
   const insertionsStats = useViewerStore((s) => s.insertionsStats);
   const insertionsSummary = useViewerStore((s) => s.insertionsSummary);
+  const jointsStatus = useViewerStore((s) => s.jointsStatus);
+  const jointsStats = useViewerStore((s) => s.jointsStats);
+  const jointsSummary = useViewerStore((s) => s.jointsSummary);
+  const nervesStatus = useViewerStore((s) => s.nervesStatus);
+  const nervesStats = useViewerStore((s) => s.nervesStats);
+  const nervesSummary = useViewerStore((s) => s.nervesSummary);
 
   const showMuscles = useViewerStore((s) => s.showMuscles);
   const showInsertions = useViewerStore((s) => s.showInsertions);
+  const showJoints = useViewerStore((s) => s.showJoints);
+  const showNerves = useViewerStore((s) => s.showNerves);
+  const planes = useViewerStore((s) => s.planes);
   const palpationMode = useViewerStore((s) => s.palpationMode);
   const skeletonOpacity = useViewerStore((s) => s.skeletonOpacity);
   const musclesOpacity = useViewerStore((s) => s.musclesOpacity);
+  const activeRegionFocus = useViewerStore((s) => s.activeRegionFocus);
 
   const quizStage = useQuizStore((s) => s.stage);
   const openQuizSetup = useQuizStore((s) => s.openSetup);
@@ -117,7 +127,14 @@ export function TopBar({ isListOpen, onToggleList }: TopBarProps) {
   const hasCustomLayers =
     showMuscles ||
     showInsertions ||
+    showJoints ||
+    showNerves ||
+    planes.sagittal ||
+    planes.frontal ||
+    planes.transverse ||
+    planes.axes ||
     palpationMode ||
+    activeRegionFocus !== 'all' ||
     skeletonOpacity < 100 ||
     musclesOpacity < 100;
 
@@ -340,6 +357,33 @@ export function TopBar({ isListOpen, onToggleList }: TopBarProps) {
                         ? ` — ${insertionsSummary.totalMeshes} iz (${insertionsSummary.originCount} Origo, ${insertionsSummary.insertionCount} Insertio · ${insertionsSummary.matchedCoreCount} çekirdek kas eşleşmesi)`
                         : ' — Katman açıldığında yüklenir (701 tutunma izi)'}
                     </li>
+                    <li
+                      className={
+                        jointsStatus === 'loaded'
+                          ? 'text-emerald-300'
+                          : 'text-slate-300'
+                      }
+                    >
+                      • <strong>Eklemler ve Bağlar:</strong> Z-Anatomy (
+                      <code>3: Joints</code>, Draco GLB, ~849 KB)
+                      {jointsSummary
+                        ? ` — ${jointsSummary.totalMeshes} mesh (${jointsSummary.matchedCoreCount} çekirdek bağ/disk/kapsül parçası)`
+                        : ' — Katman açıldığında yüklenir (409 mesh)'}
+                    </li>
+                    <li
+                      className={
+                        nervesStatus === 'loaded'
+                          ? 'text-emerald-300'
+                          : 'text-slate-300'
+                      }
+                    >
+                      • <strong>Sinir Sistemi:</strong> Z-Anatomy (
+                      <code>Peripheral nervous system</code> +{' '}
+                      <code>Spinal cord</code>, Draco GLB, ~1,92 MB)
+                      {nervesSummary
+                        ? ` — ${nervesSummary.totalMeshes} mesh (${nervesSummary.matchedCoreCount} çekirdek sinir/pleksus parçası)`
+                        : ' — Katman açıldığında yüklenir (380 mesh)'}
+                    </li>
                   </ul>
                 </div>
 
@@ -351,8 +395,9 @@ export function TopBar({ isListOpen, onToggleList }: TopBarProps) {
                     <li>
                       <span className="font-medium text-slate-200">Z-Anatomy</span> (
                       <code>Models-of-human-anatomy</code> ·{' '}
-                      <em>1: Skeletal system</em>, <em>2: Muscular insertions</em> ve{' '}
-                      <em>4: Muscular system</em>) —{' '}
+                      <em>1: Skeletal system</em>, <em>2: Muscular insertions</em>,{' '}
+                      <em>3: Joints</em>, <em>4: Muscular system</em>,{' '}
+                      <em>Peripheral nervous system</em> &amp; <em>Spinal cord</em>) —{' '}
                       <span className="font-medium text-sky-300">CC BY-SA 4.0</span>
                     </li>
                     <li>
@@ -429,6 +474,40 @@ export function TopBar({ isListOpen, onToggleList }: TopBarProps) {
                           <strong>{insertionsSummary.matchedCoreCount}</strong> iz{' '}
                           {insertionsSummary.uniqueCoreMusclesCovered} çekirdek kasa
                           bağlandı.
+                        </p>
+                      </div>
+                    )}
+
+                    {jointsSummary && jointsStats && (
+                      <div className="rounded-xl border border-teal-500/25 bg-teal-950/20 p-3">
+                        <p className="font-semibold text-teal-200">
+                          Eklemler ve Bağlar (joints.glb) ·{' '}
+                          {formatBytes(jointsStats.fileSizeBytes)}
+                        </p>
+                        <p className="mt-1 text-slate-300">
+                          {jointsSummary.totalMeshes} mesh (
+                          {jointsSummary.byType.ligament} bağ,{' '}
+                          {jointsSummary.byType.capsule} kapsül,{' '}
+                          {jointsSummary.byType.disc_meniscus} disk/menisküs,{' '}
+                          {jointsSummary.byType.bursa} bursa) ·{' '}
+                          <strong>{jointsSummary.matchedCoreCount}</strong> parça{' '}
+                          {jointsSummary.uniqueCoreJointsCovered} çekirdek karta
+                          bağlandı.
+                        </p>
+                      </div>
+                    )}
+
+                    {nervesSummary && nervesStats && (
+                      <div className="rounded-xl border border-amber-500/25 bg-amber-950/20 p-3">
+                        <p className="font-semibold text-amber-200">
+                          Sinir Sistemi (nerves.glb) ·{' '}
+                          {formatBytes(nervesStats.fileSizeBytes)}
+                        </p>
+                        <p className="mt-1 text-slate-300">
+                          {nervesSummary.totalMeshes} mesh ·{' '}
+                          <strong>{nervesSummary.matchedCoreCount}</strong> parça{' '}
+                          {nervesSummary.uniqueCoreNervesCovered} çekirdek sinir
+                          kartına bağlandı.
                         </p>
                       </div>
                     )}

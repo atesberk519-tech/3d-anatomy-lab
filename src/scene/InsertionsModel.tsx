@@ -9,6 +9,7 @@ import {
   resolveInsertionMesh,
   summarizeInsertionMapping,
 } from '../data/insertionMap';
+import { isMuscleInRegionFocus } from '../data/regionFocus';
 import { buildGeometryBvh, ensureBvhPatched } from '../utils/bvhSetup';
 import {
   applyMaterialTint,
@@ -121,6 +122,7 @@ export function InsertionsModel() {
   const selectedMeshName = useViewerStore((s) => s.selectedMeshName);
   const isIsolated = useViewerStore((s) => s.isIsolated);
   const focusRequestSeq = useViewerStore((s) => s.focusRequestSeq);
+  const activeRegionFocus = useViewerStore((s) => s.activeRegionFocus);
 
   const setInsertionsStatus = useViewerStore((s) => s.setInsertionsStatus);
   const setInsertionsLoadProgress = useViewerStore(
@@ -348,7 +350,9 @@ export function InsertionsModel() {
     const isBoneIsolated = isIsolated && selectedSystem === 'bone';
 
     for (const item of indexed) {
-      const isHidden = hiddenSet.has(item.meshName);
+      const isHidden =
+        hiddenSet.has(item.meshName) ||
+        !isMuscleInRegionFocus(item.muscleId, activeRegionFocus);
       const matchesMuscleFilter = activeMuscleFilter
         ? item.muscleId === activeMuscleFilter
         : true;
@@ -429,6 +433,7 @@ export function InsertionsModel() {
     showAllInsertions,
     focusedInsertionMuscleId,
     hiddenMeshNames,
+    activeRegionFocus,
     selectedSystem,
     selectedMuscleId,
     selectedMeshName,

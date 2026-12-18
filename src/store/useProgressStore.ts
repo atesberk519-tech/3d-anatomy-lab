@@ -1,7 +1,13 @@
 import { create } from 'zustand';
 import { BONES_BY_ID } from '../data/bones';
 import { MUSCLES_BY_ID } from '../data/muscles';
-import type { QuizLifetimeStats } from '../types/anatomy';
+import { JOINTS_BY_ID } from '../data/joints';
+import { NERVES_BY_ID } from '../data/nerves';
+import type {
+  QuizEntitySystem,
+  QuizLifetimeStats,
+  QuizSystem,
+} from '../types/anatomy';
 
 const STORAGE_KEY = 'anatomy_lab_progress_v1';
 
@@ -11,6 +17,10 @@ interface PersistedProgress {
   wrongBoneIds: string[];
   studiedMuscleIds: string[];
   starredMuscleIds: string[];
+  studiedJointIds: string[];
+  starredJointIds: string[];
+  studiedNerveIds: string[];
+  starredNerveIds: string[];
   quizStats: QuizLifetimeStats;
 }
 
@@ -20,6 +30,10 @@ const DEFAULT_PROGRESS: PersistedProgress = {
   wrongBoneIds: [],
   studiedMuscleIds: [],
   starredMuscleIds: [],
+  studiedJointIds: [],
+  starredJointIds: [],
+  studiedNerveIds: [],
+  starredNerveIds: [],
   quizStats: {
     totalQuestionsSolved: 0,
     totalCorrect: 0,
@@ -54,6 +68,10 @@ function loadInitialProgress(): PersistedProgress {
       wrongBoneIds: sanitizeValidIds(parsed.wrongBoneIds, BONES_BY_ID),
       studiedMuscleIds: sanitizeValidIds(parsed.studiedMuscleIds, MUSCLES_BY_ID),
       starredMuscleIds: sanitizeValidIds(parsed.starredMuscleIds, MUSCLES_BY_ID),
+      studiedJointIds: sanitizeValidIds(parsed.studiedJointIds, JOINTS_BY_ID),
+      starredJointIds: sanitizeValidIds(parsed.starredJointIds, JOINTS_BY_ID),
+      studiedNerveIds: sanitizeValidIds(parsed.studiedNerveIds, NERVES_BY_ID),
+      starredNerveIds: sanitizeValidIds(parsed.starredNerveIds, NERVES_BY_ID),
       quizStats: {
         totalQuestionsSolved:
           typeof rawStats?.totalQuestionsSolved === 'number' &&
@@ -70,6 +88,10 @@ function loadInitialProgress(): PersistedProgress {
           Number.isFinite(rawStats.completedQuizzes)
             ? Math.max(0, Math.floor(rawStats.completedQuizzes))
             : 0,
+        bestScoreBySystem:
+          rawStats?.bestScoreBySystem && typeof rawStats.bestScoreBySystem === 'object'
+            ? rawStats.bestScoreBySystem
+            : {},
       },
     };
   } catch {
@@ -93,6 +115,10 @@ function extractPersisted(state: ProgressState): PersistedProgress {
     wrongBoneIds: state.wrongBoneIds,
     studiedMuscleIds: state.studiedMuscleIds,
     starredMuscleIds: state.starredMuscleIds,
+    studiedJointIds: state.studiedJointIds,
+    starredJointIds: state.starredJointIds,
+    studiedNerveIds: state.studiedNerveIds,
+    starredNerveIds: state.starredNerveIds,
     quizStats: state.quizStats,
   };
 }
@@ -104,7 +130,16 @@ interface ProgressState extends PersistedProgress {
   clearBoneWrong: (boneId: string) => void;
   toggleMuscleStudied: (muscleId: string) => void;
   toggleMuscleStarred: (muscleId: string) => void;
-  recordCompletedQuiz: (correctCount: number, totalCount: number) => void;
+  toggleJointStudied: (jointId: string) => void;
+  toggleJointStarred: (jointId: string) => void;
+  toggleNerveStudied: (nerveId: string) => void;
+  toggleNerveStarred: (nerveId: string) => void;
+  starQuizEntities: (items: Array<{ system: QuizEntitySystem; id: string }>) => void;
+  recordCompletedQuiz: (
+    correctCount: number,
+    totalCount: number,
+    system?: QuizSystem,
+  ) => void;
 }
 
 const initial = loadInitialProgress();
@@ -170,12 +205,87 @@ export const useProgressStore = create<ProgressState>((set) => ({
       return { starredMuscleIds };
     }),
 
-  recordCompletedQuiz: (correctCount, totalCount) =>
+  toggleJointStudied: (jointId) =>
     set((state) => {
+      if (!JOINTS_BY_ID[jointId]) return state;
+      const studiedJointIds = state.studiedJointIds.includes(jointId)
+        ? state.studiedJointIds.filter((id) => id !== jointId)
+        : [...state.studiedJointIds, jointId];
+      persistProgress({ ...extractPersisted(state), studiedJointIds });
+      return { studiedJointIds };
+    }),
+
+  toggleJointStarred: (jointId) =>
+    set((state) => {
+      if (!JOINTS_BY_ID[jointId]) return state;
+      const starredJointIds = state.starredJointIds.includes(jointId)
+        ? state.starredJointIds.filter((id) => id !== jointId)
+        : [...state.starredJointIds, jointId];
+      persistProgress({ ...extractPersisted(state), starredJointIds });
+      return { starredJointIds };
+    }),
+
+  toggleNerveStudied: (nerveId) =>
+    set((state) => {
+      if (!NERVES_BY_ID[nerveId]) return state;
+      const studiedNerveIds = state.studiedNerveIds.includes(nerveId)
+        ? state.studiedNerveIds.filter((id) => id !== nerveId)
+        : [...state.studiedNerveIds, nerveId];
+      persistProgress({ ...extractPersisted(state), studiedNerveIds });
+      return { studiedNerveIds };
+    }),
+
+  toggleNerveStarred: (nerveId) =>
+    set((state) => {
+      if (!NERVES_BY_ID[nerveId]) return state;
+      const starredNerveIds = state.starredNerveIds.includes(nerveId)
+        ? state.starredNerveIds.filter((id) => id !== nerveId)
+        : [...state.starredNerveIds, nerveId];
+      persistProgress({ ...extractPersisted(state), starredNerveIds });
+      return { starredNerveIds };
+    }),
+
+  starQuizEntities: (items) =>
+    set((state) => {
+      const starredBoneIds = new Set(state.starredBoneIds);
+      const starredMuscleIds = new Set(state.starredMuscleIds);
+      const starredJointIds = new Set(state.starredJointIds);
+      const starredNerveIds = new Set(state.starredNerveIds);
+
+      for (const item of items) {
+        if (item.system === 'bone' && BONES_BY_ID[item.id]) starredBoneIds.add(item.id);
+        if (item.system === 'muscle' && MUSCLES_BY_ID[item.id]) starredMuscleIds.add(item.id);
+        if (item.system === 'joint' && JOINTS_BY_ID[item.id]) starredJointIds.add(item.id);
+        if (item.system === 'nerve' && NERVES_BY_ID[item.id]) starredNerveIds.add(item.id);
+      }
+
+      const next = {
+        starredBoneIds: Array.from(starredBoneIds),
+        starredMuscleIds: Array.from(starredMuscleIds),
+        starredJointIds: Array.from(starredJointIds),
+        starredNerveIds: Array.from(starredNerveIds),
+      };
+      persistProgress({ ...extractPersisted(state), ...next });
+      return next;
+    }),
+
+  recordCompletedQuiz: (correctCount, totalCount, system) =>
+    set((state) => {
+      const accuracy =
+        totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0;
+      const prevBestMap = state.quizStats.bestScoreBySystem ?? {};
+      const nextBestMap = system
+        ? {
+            ...prevBestMap,
+            [system]: Math.max(prevBestMap[system] ?? 0, accuracy),
+          }
+        : prevBestMap;
+
       const quizStats: QuizLifetimeStats = {
         totalQuestionsSolved: state.quizStats.totalQuestionsSolved + totalCount,
         totalCorrect: state.quizStats.totalCorrect + correctCount,
         completedQuizzes: state.quizStats.completedQuizzes + 1,
+        bestScoreBySystem: nextBestMap,
       };
       persistProgress({ ...extractPersisted(state), quizStats });
       return { quizStats };

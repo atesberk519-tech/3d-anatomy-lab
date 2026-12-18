@@ -1,4 +1,5 @@
 import { normalizeTurkishSearch } from './bones';
+import { EXTRA_MUSCLES_DATA } from './musclesExtra';
 import type {
   MuscleRegion,
   MuscleRegionMeta,
@@ -35,7 +36,7 @@ export const MUSCLE_LAYER_LABELS: Record<MuscleStructure['layer'], string> = {
  * 12 anatomik bölgeyi kapsayan 61 çekirdek FTR kası — Sobotta / Netter / Gray's
  * standart lisans anatomi doğruluğuna sadık olarak hazırlanmıştır.
  */
-export const MUSCLES_DATA: MuscleStructure[] = [
+export const CORE_MUSCLES_DATA: MuscleStructure[] = [
   // ===================== 1. BAŞ VE BOYUN =====================
   {
     id: 'sternocleidomastoideus',
@@ -1491,6 +1492,12 @@ export const MUSCLES_DATA: MuscleStructure[] = [
     clinicalRelevance:
       'Plantar fasiit ve diyabetik/nöropatik ayak denge rehabilitasyonunda intrinsik taban kuvvetlendirmesi için önemlidir.',
   },
+];
+
+/** 63 çekirdek + 42 ek kas/aponevroz/fasya/bursa FTR kartı (toplam 105 kart) */
+export const MUSCLES_DATA: MuscleStructure[] = [
+  ...CORE_MUSCLES_DATA,
+  ...EXTRA_MUSCLES_DATA,
 ];
 
 export const MUSCLES_BY_ID: Record<string, MuscleStructure> = Object.fromEntries(

@@ -1,8 +1,11 @@
 import { create } from 'zustand';
 import { BONES_BY_ID } from '../data/bones';
 import { MUSCLES_BY_ID } from '../data/muscles';
+import { JOINTS_BY_ID } from '../data/joints';
+import { NERVES_BY_ID } from '../data/nerves';
 import type {
   AnatomicalLandmark,
+  AnatomicalPlanesState,
   AnatomicalSide,
   AnatomyListTab,
   BoneProgressFilter,
@@ -11,14 +14,29 @@ import type {
   CameraPreset,
   InsertionAttachmentType,
   InsertionMappingSummary,
+  JointMappingSummary,
+  JointRegion,
+  JointStructureType,
   LayerPreset,
   MobileSheetState,
   ModelInspectionStats,
   ModelLoadStatus,
   MuscleMeshCategory,
   MuscleRegion,
+  NerveMappingSummary,
+  NerveMeshMaterialKind,
+  NervePlexus,
+  QuizEntitySystem,
+  RegionFocusId,
   StudyMode,
 } from '../types/anatomy';
+import {
+  isBoneInRegionFocus,
+  isJointInRegionFocus,
+  isLandmarkInRegionFocus,
+  isMuscleInRegionFocus,
+  isNerveInRegionFocus,
+} from '../data/regionFocus';
 
 export interface BoneSideAvailability {
   left: boolean;
@@ -27,7 +45,8 @@ export interface BoneSideAvailability {
 }
 
 export interface QuizFocusRequest {
-  boneId: string;
+  system: QuizEntitySystem;
+  targetId: string;
   side: 'left' | 'right' | null;
   seq: number;
 }
@@ -79,13 +98,46 @@ interface ViewerState {
   /** Sadece belirli bir kasın kemik üstündeki tutunma izlerine odaklanmak için (opsiyonel filtre) */
   focusedInsertionMuscleId: string | null;
 
-  // Birleşik Seçim (Kemik, Kas veya Origo/Insertio Tutunma İzi)
-  selectedSystem: 'bone' | 'muscle' | 'insertion' | null;
+  // Eklemler ve Bağlar Katmanı (`joints.glb`)
+  showJoints: boolean;
+  jointsEverEnabled: boolean;
+  jointsStatus: ModelLoadStatus;
+  jointsLoadProgress: number;
+  jointsStats: ModelInspectionStats | null;
+  jointsSummary: JointMappingSummary | null;
+  jointsErrorMessage: string | null;
+  jointsOpacity: number;
+
+  // Periferik Sinir Sistemi ve Omurilik Katmanı (`nerves.glb`)
+  showNerves: boolean;
+  nervesEverEnabled: boolean;
+  nervesStatus: ModelLoadStatus;
+  nervesLoadProgress: number;
+  nervesStats: ModelInspectionStats | null;
+  nervesSummary: NerveMappingSummary | null;
+  nervesErrorMessage: string | null;
+  nervesOpacity: number;
+  /** Sinir + İlgili Kasları İzole Et modu için hedeflenen kas ID listesi */
+  nerveIsolatedMuscleIds: string[];
+
+  // 3D Anatomik Düzlemler ve Hareket Eksenleri
+  planes: AnatomicalPlanesState;
+
+  // Tek Tıkla Bölgesel Odak Modu (Regional Focus)
+  activeRegionFocus: RegionFocusId;
+  regionFocusSeq: number;
+
+  // Birleşik Seçim (Kemik, Kas, Tutunma İzi, Eklem/Bağ veya Sinir)
+  selectedSystem: 'bone' | 'muscle' | 'insertion' | 'joint' | 'nerve' | null;
   selectedBoneId: string | null;
   selectedAuxiliaryId: string | null;
   selectedMuscleId: string | null;
   selectedMuscleMeshCategory: MuscleMeshCategory | null;
   selectedInsertionType: InsertionAttachmentType | null;
+  selectedJointId: string | null;
+  selectedJointType: JointStructureType | null;
+  selectedNerveId: string | null;
+  selectedNerveMaterialKind: NerveMeshMaterialKind | null;
   selectedMeshName: string | null;
   selectedPartLabel: string | null;
   selectedSide: AnatomicalSide | null;
@@ -102,6 +154,12 @@ interface ViewerState {
   muscleSearchQuery: string;
   activeMuscleRegion: MuscleRegion | 'all';
   muscleProgressFilter: 'all' | 'starred' | 'unstudied';
+  jointSearchQuery: string;
+  activeJointRegion: JointRegion | 'all';
+  jointProgressFilter: 'all' | 'starred' | 'unstudied';
+  nerveSearchQuery: string;
+  activeNervePlexus: NervePlexus | 'all';
+  nerveProgressFilter: 'all' | 'starred' | 'unstudied';
   studyMode: StudyMode;
 
   // Katman Soyma (Tekil / Grup Gizleme — hem kemik hem kas)
@@ -151,16 +209,39 @@ interface ViewerState {
   setInsertionsSummary: (summary: InsertionMappingSummary | null) => void;
   setInsertionsErrorMessage: (message: string | null) => void;
 
+  setJointsStatus: (status: ModelLoadStatus) => void;
+  setJointsLoadProgress: (progress: number) => void;
+  setJointsStats: (stats: ModelInspectionStats | null) => void;
+  setJointsSummary: (summary: JointMappingSummary | null) => void;
+  setJointsErrorMessage: (message: string | null) => void;
+
+  setNervesStatus: (status: ModelLoadStatus) => void;
+  setNervesLoadProgress: (progress: number) => void;
+  setNervesStats: (stats: ModelInspectionStats | null) => void;
+  setNervesSummary: (summary: NerveMappingSummary | null) => void;
+  setNervesErrorMessage: (message: string | null) => void;
+
   // Katman Kontrol Aksiyonları
   applyLayerPreset: (preset: LayerPreset) => void;
   setShowSkeleton: (show: boolean) => void;
   setShowMuscles: (show: boolean) => void;
   setShowInsertions: (show: boolean) => void;
   setShowAllInsertions: (showAll: boolean) => void;
+  setShowJoints: (show: boolean) => void;
+  setShowNerves: (show: boolean) => void;
   setSkeletonOpacity: (opacity: number) => void;
   setMusclesOpacity: (opacity: number) => void;
+  setJointsOpacity: (opacity: number) => void;
+  setNervesOpacity: (opacity: number) => void;
   toggleFascia: () => void;
   toggleReferenceSkeletonOnMuscleIsolate: () => void;
+  togglePlane: (plane: keyof AnatomicalPlanesState) => void;
+  setActiveRegionFocus: (focus: RegionFocusId) => void;
+  selectUniversalEntity: (params: {
+    kind: 'bone' | 'muscle' | 'joint' | 'nerve' | 'landmark';
+    id: string;
+    landmark?: AnatomicalLandmark;
+  }) => void;
 
   // Seçim ve Köprü Aksiyonları
   selectBoneFromList: (boneId: string) => void;
@@ -188,6 +269,26 @@ interface ViewerState {
   ) => void;
   viewMuscleInsertionsOnBone: (muscleId: string) => void;
   jumpFromInsertionToMuscle: (muscleId: string) => void;
+  selectJointFromList: (jointId: string) => void;
+  selectJointMeshFromScene: (
+    meshName: string,
+    jointId: string | null,
+    structureType: JointStructureType,
+    side: AnatomicalSide,
+    partLabel: string,
+  ) => void;
+  selectNerveFromList: (nerveId: string) => void;
+  selectNerveMeshFromScene: (
+    meshName: string,
+    nerveId: string | null,
+    materialKind: NerveMeshMaterialKind,
+    side: AnatomicalSide,
+    partLabel: string,
+  ) => void;
+  jumpFromMuscleToNerve: (nerveId: string) => void;
+  jumpFromNerveToMuscle: (muscleId: string) => void;
+  isolateNerveWithInnervatedMuscles: (nerveId: string) => void;
+  jumpFromJointToBone: (boneId: string) => void;
   jumpFromMuscleToBone: (boneId: string) => void;
   jumpFromBoneToMuscle: (muscleId: string) => void;
   reFocusSelected: () => void;
@@ -204,6 +305,12 @@ interface ViewerState {
   setMuscleSearchQuery: (query: string) => void;
   setActiveMuscleRegion: (region: MuscleRegion | 'all') => void;
   setMuscleProgressFilter: (filter: 'all' | 'starred' | 'unstudied') => void;
+  setJointSearchQuery: (query: string) => void;
+  setActiveJointRegion: (region: JointRegion | 'all') => void;
+  setJointProgressFilter: (filter: 'all' | 'starred' | 'unstudied') => void;
+  setNerveSearchQuery: (query: string) => void;
+  setActiveNervePlexus: (plexus: NervePlexus | 'all') => void;
+  setNerveProgressFilter: (filter: 'all' | 'starred' | 'unstudied') => void;
   setStudyMode: (mode: StudyMode) => void;
   setSheetState: (sheetState: MobileSheetState) => void;
 
@@ -214,7 +321,11 @@ interface ViewerState {
   showAllHidden: () => void;
 
   // Sınav kamera odaklaması
-  requestQuizFocus: (boneId: string, side: 'left' | 'right' | null) => void;
+  requestQuizFocus: (
+    system: QuizEntitySystem,
+    targetId: string,
+    side: 'left' | 'right' | null,
+  ) => void;
 
   // Çıkıntı / Palpasyon Aksiyonları
   setLandmarks: (landmarks: AnatomicalLandmark[]) => void;
@@ -278,12 +389,45 @@ export const useViewerStore = create<ViewerState>((set) => ({
   showAllInsertions: false,
   focusedInsertionMuscleId: null,
 
+  showJoints: false,
+  jointsEverEnabled: false,
+  jointsStatus: 'idle',
+  jointsLoadProgress: 0,
+  jointsStats: null,
+  jointsSummary: null,
+  jointsErrorMessage: null,
+  jointsOpacity: 100,
+
+  showNerves: false,
+  nervesEverEnabled: false,
+  nervesStatus: 'idle',
+  nervesLoadProgress: 0,
+  nervesStats: null,
+  nervesSummary: null,
+  nervesErrorMessage: null,
+  nervesOpacity: 100,
+  nerveIsolatedMuscleIds: [],
+
+  planes: {
+    sagittal: false,
+    frontal: false,
+    transverse: false,
+    axes: false,
+  },
+
+  activeRegionFocus: 'all',
+  regionFocusSeq: 0,
+
   selectedSystem: null,
   selectedBoneId: null,
   selectedAuxiliaryId: null,
   selectedMuscleId: null,
   selectedMuscleMeshCategory: null,
   selectedInsertionType: null,
+  selectedJointId: null,
+  selectedJointType: null,
+  selectedNerveId: null,
+  selectedNerveMaterialKind: null,
   selectedMeshName: null,
   selectedPartLabel: null,
   selectedSide: null,
@@ -299,6 +443,12 @@ export const useViewerStore = create<ViewerState>((set) => ({
   muscleSearchQuery: '',
   activeMuscleRegion: 'all',
   muscleProgressFilter: 'all',
+  jointSearchQuery: '',
+  activeJointRegion: 'all',
+  jointProgressFilter: 'all',
+  nerveSearchQuery: '',
+  activeNervePlexus: 'all',
+  nerveProgressFilter: 'all',
   studyMode: 'explore',
 
   hiddenHistory: [],
@@ -397,6 +547,24 @@ export const useViewerStore = create<ViewerState>((set) => ({
   setInsertionsErrorMessage: (insertionsErrorMessage) =>
     set({ insertionsErrorMessage }),
 
+  setJointsStatus: (jointsStatus) => set({ jointsStatus }),
+  setJointsLoadProgress: (jointsLoadProgress) =>
+    set({
+      jointsLoadProgress: Math.max(0, Math.min(100, Math.round(jointsLoadProgress))),
+    }),
+  setJointsStats: (jointsStats) => set({ jointsStats }),
+  setJointsSummary: (jointsSummary) => set({ jointsSummary }),
+  setJointsErrorMessage: (jointsErrorMessage) => set({ jointsErrorMessage }),
+
+  setNervesStatus: (nervesStatus) => set({ nervesStatus }),
+  setNervesLoadProgress: (nervesLoadProgress) =>
+    set({
+      nervesLoadProgress: Math.max(0, Math.min(100, Math.round(nervesLoadProgress))),
+    }),
+  setNervesStats: (nervesStats) => set({ nervesStats }),
+  setNervesSummary: (nervesSummary) => set({ nervesSummary }),
+  setNervesErrorMessage: (nervesErrorMessage) => set({ nervesErrorMessage }),
+
   applyLayerPreset: (preset) =>
     set((state) => {
       if (preset === 'skeleton_only') {
@@ -404,7 +572,10 @@ export const useViewerStore = create<ViewerState>((set) => ({
           showSkeleton: true,
           showMuscles: false,
           showInsertions: false,
+          showJoints: false,
+          showNerves: false,
           focusedInsertionMuscleId: null,
+          nerveIsolatedMuscleIds: [],
         };
       }
       if (preset === 'skeleton_and_muscles') {
@@ -414,7 +585,10 @@ export const useViewerStore = create<ViewerState>((set) => ({
           musclesEverEnabled: true,
           musclesOpacity: state.musclesOpacity < 30 ? 100 : state.musclesOpacity,
           showInsertions: false,
+          showJoints: false,
+          showNerves: false,
           focusedInsertionMuscleId: null,
+          nerveIsolatedMuscleIds: [],
         };
       }
       if (preset === 'insertions_view') {
@@ -424,7 +598,35 @@ export const useViewerStore = create<ViewerState>((set) => ({
           showInsertions: true,
           insertionsEverEnabled: true,
           showAllInsertions: true,
+          showJoints: false,
+          showNerves: false,
           focusedInsertionMuscleId: null,
+          nerveIsolatedMuscleIds: [],
+        };
+      }
+      if (preset === 'joints_view') {
+        return {
+          showSkeleton: true,
+          showMuscles: false,
+          showInsertions: false,
+          showJoints: true,
+          jointsEverEnabled: true,
+          showNerves: false,
+          focusedInsertionMuscleId: null,
+          nerveIsolatedMuscleIds: [],
+        };
+      }
+      if (preset === 'nerves_view') {
+        return {
+          showSkeleton: true,
+          skeletonOpacity: Math.min(state.skeletonOpacity, 85),
+          showMuscles: false,
+          showInsertions: false,
+          showJoints: false,
+          showNerves: true,
+          nervesEverEnabled: true,
+          focusedInsertionMuscleId: null,
+          nerveIsolatedMuscleIds: [],
         };
       }
       return {
@@ -433,7 +635,10 @@ export const useViewerStore = create<ViewerState>((set) => ({
         musclesEverEnabled: true,
         musclesOpacity: state.musclesOpacity < 30 ? 100 : state.musclesOpacity,
         showInsertions: false,
+        showJoints: false,
+        showNerves: false,
         focusedInsertionMuscleId: null,
+        nerveIsolatedMuscleIds: [],
         palpationMode: false,
         selectedLandmarkId: state.selectedLandmarkId ? null : null,
       };
@@ -470,11 +675,30 @@ export const useViewerStore = create<ViewerState>((set) => ({
         : state.focusedInsertionMuscleId,
     })),
 
+  setShowJoints: (showJoints) =>
+    set((state) => ({
+      showJoints,
+      jointsEverEnabled: showJoints ? true : state.jointsEverEnabled,
+    })),
+
+  setShowNerves: (showNerves) =>
+    set((state) => ({
+      showNerves,
+      nervesEverEnabled: showNerves ? true : state.nervesEverEnabled,
+      nerveIsolatedMuscleIds: showNerves ? state.nerveIsolatedMuscleIds : [],
+    })),
+
   setSkeletonOpacity: (opacity) =>
     set({ skeletonOpacity: Math.max(15, Math.min(100, Math.round(opacity))) }),
 
   setMusclesOpacity: (opacity) =>
     set({ musclesOpacity: Math.max(15, Math.min(100, Math.round(opacity))) }),
+
+  setJointsOpacity: (opacity) =>
+    set({ jointsOpacity: Math.max(15, Math.min(100, Math.round(opacity))) }),
+
+  setNervesOpacity: (opacity) =>
+    set({ nervesOpacity: Math.max(15, Math.min(100, Math.round(opacity))) }),
 
   toggleFascia: () => set((state) => ({ showFascia: !state.showFascia })),
 
@@ -483,6 +707,183 @@ export const useViewerStore = create<ViewerState>((set) => ({
       showReferenceSkeletonOnMuscleIsolate:
         !state.showReferenceSkeletonOnMuscleIsolate,
     })),
+
+  togglePlane: (plane) =>
+    set((state) => ({
+      planes: {
+        ...state.planes,
+        [plane]: !state.planes[plane],
+      },
+    })),
+
+  setActiveRegionFocus: (focus) =>
+    set((state) => {
+      if (focus === 'all') {
+        const seq = state.commandSeq + 1;
+        return {
+          activeRegionFocus: 'all',
+          regionFocusSeq: state.regionFocusSeq + 1,
+          activePreset: 'front',
+          commandSeq: seq,
+          cameraCommand: { type: 'reset', seq },
+        };
+      }
+      return {
+        activeRegionFocus: focus,
+        regionFocusSeq: state.regionFocusSeq + 1,
+      };
+    }),
+
+  selectUniversalEntity: ({ kind, id, landmark }) =>
+    set((state) => {
+      if (kind === 'landmark' && landmark) {
+        const keepFocus = isLandmarkInRegionFocus(landmark, state.activeRegionFocus);
+        const partLabel = landmark.meshName.replace(/\.[lr]$/i, '').trim();
+        return {
+          activeRegionFocus: keepFocus ? state.activeRegionFocus : 'all',
+          showSkeleton: true,
+          musclesOpacity: state.showMuscles
+            ? Math.min(state.musclesOpacity, 25)
+            : state.musclesOpacity,
+          selectedSystem: 'bone',
+          selectedLandmarkId: landmark.id,
+          selectedBoneId: landmark.boneId,
+          selectedAuxiliaryId: landmark.auxiliaryId,
+          selectedMuscleId: null,
+          selectedJointId: null,
+          selectedNerveId: null,
+          selectedMeshName: landmark.meshName,
+          selectedPartLabel: partLabel,
+          selectedSide: landmark.side,
+          showSelectedLandmarks: true,
+          sheetState: 'minimized',
+          landmarkFocusSeq: state.landmarkFocusSeq + 1,
+        };
+      }
+
+      if (kind === 'bone') {
+        const bone = BONES_BY_ID[id];
+        if (!bone) return state;
+        const keepFocus = isBoneInRegionFocus(bone.id, null, state.activeRegionFocus);
+        return {
+          activeRegionFocus: keepFocus ? state.activeRegionFocus : 'all',
+          showSkeleton: true,
+          musclesOpacity: state.showMuscles
+            ? Math.min(state.musclesOpacity, 25)
+            : state.musclesOpacity,
+          isIsolated: false,
+          nerveIsolatedMuscleIds: [],
+          selectedSystem: 'bone',
+          selectedBoneId: bone.id,
+          selectedAuxiliaryId: null,
+          selectedMuscleId: null,
+          selectedJointId: null,
+          selectedNerveId: null,
+          selectedMeshName: null,
+          selectedPartLabel: null,
+          selectedSide: bone.side === 'unpaired' ? 'midline' : null,
+          selectedLandmarkId: null,
+          showSelectedLandmarks: false,
+          showAllLandmarkDetails: false,
+          activeListTab: 'bones',
+          sheetState: 'half',
+          focusRequestSeq: state.focusRequestSeq + 1,
+        };
+      }
+
+      if (kind === 'muscle') {
+        const muscle = MUSCLES_BY_ID[id];
+        if (!muscle) return state;
+        const keepFocus = isMuscleInRegionFocus(muscle.id, state.activeRegionFocus);
+        return {
+          activeRegionFocus: keepFocus ? state.activeRegionFocus : 'all',
+          showMuscles: true,
+          musclesEverEnabled: true,
+          musclesOpacity: state.musclesOpacity < 60 ? 100 : state.musclesOpacity,
+          isIsolated: false,
+          nerveIsolatedMuscleIds: [],
+          selectedSystem: 'muscle',
+          selectedMuscleId: muscle.id,
+          selectedMuscleMeshCategory: 'muscle',
+          selectedBoneId: null,
+          selectedAuxiliaryId: null,
+          selectedJointId: null,
+          selectedNerveId: null,
+          selectedMeshName: null,
+          selectedPartLabel: null,
+          selectedSide: null,
+          selectedLandmarkId: null,
+          activeListTab: 'muscles',
+          sheetState: 'half',
+          focusRequestSeq: state.focusRequestSeq + 1,
+        };
+      }
+
+      if (kind === 'joint') {
+        const joint = JOINTS_BY_ID[id];
+        if (!joint) return state;
+        const keepFocus = isJointInRegionFocus(joint.id, state.activeRegionFocus);
+        return {
+          activeRegionFocus: keepFocus ? state.activeRegionFocus : 'all',
+          showSkeleton: true,
+          showJoints: true,
+          jointsEverEnabled: true,
+          musclesOpacity: state.showMuscles
+            ? Math.min(state.musclesOpacity, 20)
+            : state.musclesOpacity,
+          isIsolated: false,
+          nerveIsolatedMuscleIds: [],
+          selectedSystem: 'joint',
+          selectedJointId: joint.id,
+          selectedJointType: joint.structureType,
+          selectedBoneId: null,
+          selectedAuxiliaryId: null,
+          selectedMuscleId: null,
+          selectedNerveId: null,
+          selectedMeshName: null,
+          selectedPartLabel: null,
+          selectedSide: null,
+          selectedLandmarkId: null,
+          activeListTab: 'joints',
+          sheetState: 'half',
+          focusRequestSeq: state.focusRequestSeq + 1,
+        };
+      }
+
+      if (kind === 'nerve') {
+        const nerve = NERVES_BY_ID[id];
+        if (!nerve) return state;
+        const keepFocus = isNerveInRegionFocus(nerve.id, state.activeRegionFocus);
+        return {
+          activeRegionFocus: keepFocus ? state.activeRegionFocus : 'all',
+          showSkeleton: true,
+          showNerves: true,
+          nervesEverEnabled: true,
+          musclesOpacity: state.showMuscles
+            ? Math.min(state.musclesOpacity, 20)
+            : state.musclesOpacity,
+          isIsolated: false,
+          nerveIsolatedMuscleIds: [],
+          selectedSystem: 'nerve',
+          selectedNerveId: nerve.id,
+          selectedNerveMaterialKind:
+            nerve.id === 'medulla_spinalis' ? 'spinal_cord' : 'nerve',
+          selectedBoneId: null,
+          selectedAuxiliaryId: null,
+          selectedMuscleId: null,
+          selectedJointId: null,
+          selectedMeshName: null,
+          selectedPartLabel: null,
+          selectedSide: null,
+          selectedLandmarkId: null,
+          activeListTab: 'nerves',
+          sheetState: 'half',
+          focusRequestSeq: state.focusRequestSeq + 1,
+        };
+      }
+
+      return state;
+    }),
 
   selectBoneFromList: (boneId) =>
     set((state) => {
@@ -675,9 +1076,15 @@ export const useViewerStore = create<ViewerState>((set) => ({
         musclesEverEnabled: true,
         musclesOpacity: state.musclesOpacity < 60 ? 100 : state.musclesOpacity,
         isIsolated: false,
+        nerveIsolatedMuscleIds: [],
         selectedSystem: 'muscle',
         selectedMuscleId: muscle.id,
         selectedMuscleMeshCategory: 'muscle',
+        selectedInsertionType: null,
+        selectedJointId: null,
+        selectedJointType: null,
+        selectedNerveId: null,
+        selectedNerveMaterialKind: null,
         selectedBoneId: null,
         selectedAuxiliaryId: null,
         selectedMeshName: null,
@@ -685,6 +1092,215 @@ export const useViewerStore = create<ViewerState>((set) => ({
         selectedSide: null,
         selectedLandmarkId: null,
         activeListTab: 'muscles',
+        focusRequestSeq: state.focusRequestSeq + 1,
+      };
+    }),
+
+  selectJointFromList: (jointId) =>
+    set((state) => {
+      const joint = JOINTS_BY_ID[jointId];
+      if (!joint) return state;
+      return {
+        showSkeleton: true,
+        showJoints: true,
+        jointsEverEnabled: true,
+        isIsolated: false,
+        nerveIsolatedMuscleIds: [],
+        selectedSystem: 'joint',
+        selectedJointId: joint.id,
+        selectedJointType: joint.structureType,
+        selectedBoneId: null,
+        selectedAuxiliaryId: null,
+        selectedMuscleId: null,
+        selectedMuscleMeshCategory: null,
+        selectedInsertionType: null,
+        selectedNerveId: null,
+        selectedNerveMaterialKind: null,
+        selectedMeshName: null,
+        selectedPartLabel: null,
+        selectedSide: null,
+        selectedLandmarkId: null,
+        sheetState: 'half',
+        focusRequestSeq: state.focusRequestSeq + 1,
+      };
+    }),
+
+  selectJointMeshFromScene: (meshName, jointId, structureType, side, partLabel) =>
+    set({
+      selectedSystem: 'joint',
+      selectedMeshName: meshName,
+      selectedJointId: jointId,
+      selectedJointType: structureType,
+      selectedBoneId: null,
+      selectedAuxiliaryId: null,
+      selectedMuscleId: null,
+      selectedMuscleMeshCategory: null,
+      selectedInsertionType: null,
+      selectedNerveId: null,
+      selectedNerveMaterialKind: null,
+      nerveIsolatedMuscleIds: [],
+      selectedPartLabel: partLabel,
+      selectedSide: side,
+      selectedLandmarkId: null,
+      sheetState: 'minimized',
+    }),
+
+  selectNerveFromList: (nerveId) =>
+    set((state) => {
+      const nerve = NERVES_BY_ID[nerveId];
+      if (!nerve) return state;
+      return {
+        showSkeleton: true,
+        showNerves: true,
+        nervesEverEnabled: true,
+        isIsolated: false,
+        nerveIsolatedMuscleIds: [],
+        selectedSystem: 'nerve',
+        selectedNerveId: nerve.id,
+        selectedNerveMaterialKind:
+          nerve.id === 'medulla_spinalis' ? 'spinal_cord' : 'nerve',
+        selectedBoneId: null,
+        selectedAuxiliaryId: null,
+        selectedMuscleId: null,
+        selectedMuscleMeshCategory: null,
+        selectedInsertionType: null,
+        selectedJointId: null,
+        selectedJointType: null,
+        selectedMeshName: null,
+        selectedPartLabel: null,
+        selectedSide: null,
+        selectedLandmarkId: null,
+        sheetState: 'half',
+        focusRequestSeq: state.focusRequestSeq + 1,
+      };
+    }),
+
+  selectNerveMeshFromScene: (meshName, nerveId, materialKind, side, partLabel) =>
+    set({
+      selectedSystem: 'nerve',
+      selectedMeshName: meshName,
+      selectedNerveId: nerveId,
+      selectedNerveMaterialKind: materialKind,
+      selectedBoneId: null,
+      selectedAuxiliaryId: null,
+      selectedMuscleId: null,
+      selectedMuscleMeshCategory: null,
+      selectedInsertionType: null,
+      selectedJointId: null,
+      selectedJointType: null,
+      nerveIsolatedMuscleIds: [],
+      selectedPartLabel: partLabel,
+      selectedSide: side,
+      selectedLandmarkId: null,
+      sheetState: 'minimized',
+    }),
+
+  jumpFromMuscleToNerve: (nerveId) =>
+    set((state) => {
+      const nerve = NERVES_BY_ID[nerveId];
+      if (!nerve) return state;
+      return {
+        showSkeleton: true,
+        showNerves: true,
+        nervesEverEnabled: true,
+        // Kaslar açıksa içindeki siniri net görmek için geçici %20 saydam yap
+        musclesOpacity: state.showMuscles ? 20 : state.musclesOpacity,
+        isIsolated: false,
+        nerveIsolatedMuscleIds: [],
+        selectedSystem: 'nerve',
+        selectedNerveId: nerve.id,
+        selectedNerveMaterialKind:
+          nerve.id === 'medulla_spinalis' ? 'spinal_cord' : 'nerve',
+        selectedBoneId: null,
+        selectedAuxiliaryId: null,
+        selectedMuscleId: null,
+        selectedMuscleMeshCategory: null,
+        selectedInsertionType: null,
+        selectedJointId: null,
+        selectedJointType: null,
+        selectedMeshName: null,
+        selectedPartLabel: null,
+        selectedSide: null,
+        selectedLandmarkId: null,
+        activeListTab: 'nerves',
+        focusRequestSeq: state.focusRequestSeq + 1,
+      };
+    }),
+
+  jumpFromNerveToMuscle: (muscleId) =>
+    set((state) => {
+      const muscle = MUSCLES_BY_ID[muscleId];
+      if (!muscle) return state;
+      return {
+        showMuscles: true,
+        musclesEverEnabled: true,
+        musclesOpacity: 100,
+        isIsolated: false,
+        nerveIsolatedMuscleIds: [],
+        selectedSystem: 'muscle',
+        selectedMuscleId: muscle.id,
+        selectedMuscleMeshCategory: 'muscle',
+        selectedBoneId: null,
+        selectedAuxiliaryId: null,
+        selectedInsertionType: null,
+        selectedJointId: null,
+        selectedJointType: null,
+        selectedNerveId: null,
+        selectedNerveMaterialKind: null,
+        selectedMeshName: null,
+        selectedPartLabel: null,
+        selectedSide: null,
+        selectedLandmarkId: null,
+        activeListTab: 'muscles',
+        focusRequestSeq: state.focusRequestSeq + 1,
+      };
+    }),
+
+  isolateNerveWithInnervatedMuscles: (nerveId) =>
+    set((state) => {
+      const nerve = NERVES_BY_ID[nerveId];
+      if (!nerve) return state;
+      return {
+        showSkeleton: true,
+        showNerves: true,
+        nervesEverEnabled: true,
+        showMuscles: nerve.innervatedMuscleIds.length > 0,
+        musclesEverEnabled:
+          nerve.innervatedMuscleIds.length > 0 ? true : state.musclesEverEnabled,
+        isIsolated: true,
+        nerveIsolatedMuscleIds: nerve.innervatedMuscleIds,
+        selectedSystem: 'nerve',
+        selectedNerveId: nerve.id,
+        selectedMeshName: null,
+        focusRequestSeq: state.focusRequestSeq + 1,
+      };
+    }),
+
+  jumpFromJointToBone: (boneId) =>
+    set((state) => {
+      const bone = BONES_BY_ID[boneId];
+      if (!bone) return state;
+      return {
+        showSkeleton: true,
+        isIsolated: false,
+        nerveIsolatedMuscleIds: [],
+        selectedSystem: 'bone',
+        selectedBoneId: bone.id,
+        selectedAuxiliaryId: null,
+        selectedMuscleId: null,
+        selectedMuscleMeshCategory: null,
+        selectedInsertionType: null,
+        selectedJointId: null,
+        selectedJointType: null,
+        selectedNerveId: null,
+        selectedNerveMaterialKind: null,
+        selectedMeshName: null,
+        selectedPartLabel: null,
+        selectedSide: bone.side === 'unpaired' ? 'midline' : null,
+        selectedLandmarkId: null,
+        showSelectedLandmarks: false,
+        showAllLandmarkDetails: false,
+        activeListTab: 'bones',
         focusRequestSeq: state.focusRequestSeq + 1,
       };
     }),
@@ -697,6 +1313,8 @@ export const useViewerStore = create<ViewerState>((set) => ({
       if (
         !state.selectedBoneId &&
         !state.selectedMuscleId &&
+        !state.selectedJointId &&
+        !state.selectedNerveId &&
         !state.selectedMeshName &&
         !state.selectedAuxiliaryId
       ) {
@@ -713,7 +1331,12 @@ export const useViewerStore = create<ViewerState>((set) => ({
       selectedMuscleId: null,
       selectedMuscleMeshCategory: null,
       selectedInsertionType: null,
+      selectedJointId: null,
+      selectedJointType: null,
+      selectedNerveId: null,
+      selectedNerveMaterialKind: null,
       focusedInsertionMuscleId: null,
+      nerveIsolatedMuscleIds: [],
       selectedMeshName: null,
       selectedPartLabel: null,
       selectedSide: null,
@@ -724,19 +1347,29 @@ export const useViewerStore = create<ViewerState>((set) => ({
       sheetState: 'minimized',
     }),
 
-  setIsolated: (isIsolated) => set({ isIsolated }),
+  setIsolated: (isIsolated) =>
+    set((state) => ({
+      isIsolated,
+      nerveIsolatedMuscleIds: isIsolated ? state.nerveIsolatedMuscleIds : [],
+    })),
 
   toggleIsolation: () =>
     set((state) => {
       if (
         !state.selectedBoneId &&
         !state.selectedMuscleId &&
+        !state.selectedJointId &&
+        !state.selectedNerveId &&
         !state.selectedMeshName &&
         !state.selectedAuxiliaryId
       ) {
-        return { isIsolated: false };
+        return { isIsolated: false, nerveIsolatedMuscleIds: [] };
       }
-      return { isIsolated: !state.isIsolated };
+      const next = !state.isIsolated;
+      return {
+        isIsolated: next,
+        nerveIsolatedMuscleIds: next ? state.nerveIsolatedMuscleIds : [],
+      };
     }),
 
   toggle3DLabel: () => set((state) => ({ show3DLabel: !state.show3DLabel })),
@@ -749,6 +1382,12 @@ export const useViewerStore = create<ViewerState>((set) => ({
   setActiveMuscleRegion: (activeMuscleRegion) => set({ activeMuscleRegion }),
   setMuscleProgressFilter: (muscleProgressFilter) =>
     set({ muscleProgressFilter }),
+  setJointSearchQuery: (jointSearchQuery) => set({ jointSearchQuery }),
+  setActiveJointRegion: (activeJointRegion) => set({ activeJointRegion }),
+  setJointProgressFilter: (jointProgressFilter) => set({ jointProgressFilter }),
+  setNerveSearchQuery: (nerveSearchQuery) => set({ nerveSearchQuery }),
+  setActiveNervePlexus: (activeNervePlexus) => set({ activeNervePlexus }),
+  setNerveProgressFilter: (nerveProgressFilter) => set({ nerveProgressFilter }),
   setStudyMode: (studyMode) => set({ studyMode }),
   setSheetState: (sheetState) => set({ sheetState }),
 
@@ -757,6 +1396,8 @@ export const useViewerStore = create<ViewerState>((set) => ({
       if (
         !state.selectedBoneId &&
         !state.selectedMuscleId &&
+        !state.selectedJointId &&
+        !state.selectedNerveId &&
         !state.selectedMeshName &&
         !state.selectedAuxiliaryId
       ) {
@@ -811,10 +1452,11 @@ export const useViewerStore = create<ViewerState>((set) => ({
       hiddenMeshNames: [],
     }),
 
-  requestQuizFocus: (boneId, side) =>
+  requestQuizFocus: (system, targetId, side) =>
     set((state) => ({
       quizFocusRequest: {
-        boneId,
+        system,
+        targetId,
         side,
         seq: (state.quizFocusRequest?.seq ?? 0) + 1,
       },

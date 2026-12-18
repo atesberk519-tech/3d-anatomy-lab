@@ -6,11 +6,13 @@ import {
   Crosshair,
   Eye,
   EyeOff,
+  HelpCircle,
+  Loader2,
   RotateCcw,
   X,
   XCircle,
 } from 'lucide-react';
-import { formatBoneLabel, useQuizStore } from '../../store/useQuizStore';
+import { getQuizSystemBadge, useQuizStore } from '../../store/useQuizStore';
 import { useViewerStore } from '../../store/useViewerStore';
 
 export function QuizOverlay() {
@@ -22,6 +24,7 @@ export function QuizOverlay() {
   const quizHideMode = useQuizStore((s) => s.quizHideMode);
 
   const submitOptionAnswer = useQuizStore((s) => s.submitOptionAnswer);
+  const revealAnswer = useQuizStore((s) => s.revealAnswer);
   const submitTimeout = useQuizStore((s) => s.submitTimeout);
   const nextQuestion = useQuizStore((s) => s.nextQuestion);
   const closeQuiz = useQuizStore((s) => s.closeQuiz);
@@ -29,16 +32,19 @@ export function QuizOverlay() {
 
   const hiddenMeshNames = useViewerStore((s) => s.hiddenMeshNames);
   const showAllHidden = useViewerStore((s) => s.showAllHidden);
+  const undoLastHide = useViewerStore((s) => s.undoLastHide);
   const setPreset = useViewerStore((s) => s.setPreset);
   const resetCamera = useViewerStore((s) => s.resetCamera);
   const requestQuizFocus = useViewerStore((s) => s.requestQuizFocus);
+  const musclesStatus = useViewerStore((s) => s.musclesStatus);
+  const jointsStatus = useViewerStore((s) => s.jointsStatus);
+  const nervesStatus = useViewerStore((s) => s.nervesStatus);
 
   const [secondsLeft, setSecondsLeft] = useState<number>(config.timerSeconds);
 
   const question = questions[currentIndex];
   const isLastQuestion = currentIndex >= questions.length - 1;
 
-  // Her yeni soruda geri sayımı sıfırla ve çalıştır
   useEffect(() => {
     if (stage !== 'active' || config.timerSeconds <= 0) {
       setSecondsLeft(0);
@@ -46,7 +52,6 @@ export function QuizOverlay() {
     }
 
     setSecondsLeft(config.timerSeconds);
-
     if (currentAnswer !== null) return;
 
     const timerId = window.setInterval(() => {
@@ -65,22 +70,29 @@ export function QuizOverlay() {
 
   if (stage !== 'active' || !question) return null;
 
-  const targetPromptLabel = formatBoneLabel(
-    question.targetBoneId,
-    config.nameFormat,
-    question.targetSide,
-  );
+  const isLayerLoading =
+    (question.system === 'muscle' &&
+      (musclesStatus === 'checking' || musclesStatus === 'loading')) ||
+    (question.system === 'joint' &&
+      (jointsStatus === 'checking' || jointsStatus === 'loading')) ||
+    (question.system === 'nerve' &&
+      (nervesStatus === 'checking' || nervesStatus === 'loading'));
+
+  const isMultipleChoice = config.mode !== 'find_on_3d';
+  const systemBadge = getQuizSystemBadge(question.system);
 
   return (
     <>
-      {/* ÜST KOMPAKT SORU VE GERİ BİLDİRİM KARTI (3D alanı daraltmaz) */}
+      {/* ÜST KOMPAKT SORU VE GERİ BİLDİRİM KARTI */}
       <div className="pointer-events-none absolute top-2 right-2 left-2 z-20 flex justify-center sm:top-3 sm:right-4 sm:left-4">
-        <div className="pointer-events-auto w-full max-w-xl rounded-2xl border border-slate-700/85 bg-slate-950/92 px-3 py-2 text-slate-100 shadow-2xl backdrop-blur-md sm:px-4 sm:py-2.5">
-          {/* Üst satır: Soru no + Sayaç + Geçici Gizle + Çık */}
+        <div className="pointer-events-auto w-full max-w-xl rounded-2xl border border-white/12 bg-slate-950/90 px-3 py-2 text-slate-100 shadow-2xl backdrop-blur-md sm:px-4 sm:py-2.5">
           <div className="flex items-center justify-between gap-1.5">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <span className="rounded-lg bg-sky-500/20 px-2 py-0.5 text-[11px] font-semibold text-sky-200">
-                Soru {currentIndex + 1} / {questions.length}
+                {currentIndex + 1} / {questions.length}
+              </span>
+              <span className="rounded-lg border border-white/10 bg-slate-900 px-2 py-0.5 text-[10.5px] font-medium text-slate-300">
+                {systemBadge}
               </span>
 
               {config.timerSeconds > 0 && (
@@ -94,40 +106,52 @@ export function QuizOverlay() {
                   }`}
                 >
                   <Clock className="h-3 w-3" />
-                  <span>{secondsLeft} sn</span>
+                  <span>{secondsLeft}s</span>
                 </span>
               )}
             </div>
 
             <div className="flex items-center gap-1">
-              {currentAnswer === null && (
-                <button
-                  type="button"
-                  onClick={toggleQuizHideMode}
-                  aria-pressed={quizHideMode}
-                  title="Üstteki bir kemiği geçici gizleyip derin yapıyı görmek için açın"
-                  className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition-colors ${
-                    quizHideMode
-                      ? 'border-amber-500 bg-amber-500/20 text-amber-200'
-                      : 'border-slate-700/80 bg-slate-900 text-slate-300 hover:bg-slate-800'
-                  }`}
-                >
-                  <EyeOff className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">
-                    {quizHideMode ? 'Gizleme Açık' : 'Parça Gizle'}
-                  </span>
-                </button>
+              {currentAnswer === null && config.mode === 'find_on_3d' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={toggleQuizHideMode}
+                    aria-pressed={quizHideMode}
+                    title="Üstteki katmanı geçici gizleyip derin yapıya ulaşmak için soyma modu"
+                    className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition-colors ${
+                      quizHideMode
+                        ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                        : 'border-white/10 bg-slate-900 text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    <EyeOff className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">
+                      {quizHideMode ? 'Soyma Açık' : 'Katman Soy'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={revealAnswer}
+                    title="Doğru yapıyı 3D'de göster"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/10 bg-slate-900 px-2 text-[11px] font-medium text-sky-300 hover:bg-slate-800"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Göster</span>
+                  </button>
+                </>
               )}
 
               {hiddenMeshNames.length > 0 && (
                 <button
                   type="button"
-                  onClick={showAllHidden}
+                  onClick={hiddenMeshNames.length === 1 ? undoLastHide : showAllHidden}
                   className="inline-flex h-8 items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25"
-                  title="Geçici gizlenen tüm parçaları göster"
+                  title="Gizlenen parçaları geri al"
                 >
                   <Eye className="h-3.5 w-3.5" />
-                  <span>Göster ({hiddenMeshNames.length})</span>
+                  <span>Geri Al ({hiddenMeshNames.length})</span>
                 </button>
               )}
 
@@ -136,7 +160,7 @@ export function QuizOverlay() {
                 onClick={closeQuiz}
                 aria-label="Sınavdan çık"
                 title="Sınavdan Çık"
-                className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900 px-2 text-[11px] font-medium text-slate-300 hover:bg-slate-800 hover:text-white"
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/10 bg-slate-900 px-2 text-[11px] font-medium text-slate-300 hover:bg-slate-800 hover:text-white"
               >
                 <X className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Çık</span>
@@ -144,31 +168,33 @@ export function QuizOverlay() {
             </div>
           </div>
 
-          {/* Soru metni */}
           <div className="mt-1.5">
-            {config.mode === 'find_on_3d' ? (
+            {isLayerLoading ? (
+              <p className="inline-flex items-center gap-2 text-xs text-sky-300">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>{systemBadge} 3D katmanı hazırlanıyor…</span>
+              </p>
+            ) : config.mode === 'find_on_3d' ? (
               <p className="text-xs leading-snug text-slate-300 sm:text-sm">
-                <span className="text-slate-400">3D iskelette bulun: </span>
+                <span className="text-slate-400">3D modelde bulun: </span>
                 <strong className="font-semibold text-white">
-                  {targetPromptLabel}
+                  {question.promptText}
                 </strong>
               </p>
             ) : (
-              <p className="text-xs leading-snug text-slate-200 sm:text-sm">
-                <span className="font-semibold text-amber-300">Kehribar</span> renkle
-                vurgulanan kemik hangisidir?
+              <p className="text-xs leading-snug text-slate-100 sm:text-sm">
+                {question.promptText}
               </p>
             )}
 
             {quizHideMode && currentAnswer === null && (
               <p className="mt-1 text-[11px] text-amber-300">
-                Geçici gizleme aktif: Dokunduğunuz parça gizlenir (cevap hakkınız
-                harcanmaz).
+                Katman soyma aktif: Dokunduğunuz yüzeyel yapı geçici gizlenir (cevap
+                hakkı harcanmaz).
               </p>
             )}
           </div>
 
-          {/* Cevap sonrası geri bildirim + Sonraki Soru */}
           {currentAnswer && (
             <div
               className={`mt-2 flex flex-col gap-2 rounded-xl border p-2.5 sm:flex-row sm:items-center sm:justify-between ${
@@ -196,7 +222,7 @@ export function QuizOverlay() {
                 onClick={nextQuestion}
                 className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-sky-500"
               >
-                <span>{isLastQuestion ? 'Sonuçları Gör' : 'Sonraki Soru'}</span>
+                <span>{isLastQuestion ? 'Sonuçları Gör' : 'Sonraki'}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
@@ -204,11 +230,10 @@ export function QuizOverlay() {
         </div>
       </div>
 
-      {/* ALT 4 ŞIK IZGARASI (Yalnızca 3D Üzerinden Tanı / Çan Sınavı modunda) */}
-      {config.mode === 'identify_from_3d' && (
+      {/* ALT 4 ŞIK IZGARASI (`3D'de Tanı` ve `FTR Klinik` modları) */}
+      {isMultipleChoice && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-1.5 px-2 pb-[calc(0.55rem+env(safe-area-inset-bottom))] sm:px-4 sm:pb-3.5">
-          {/* Kompakt kamera yardımcı şeridi (3D modeli kapatmadan döndürme/sıfırlama) */}
-          <div className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-slate-700/80 bg-slate-950/88 px-2 py-1 text-[11px] text-slate-300 shadow-lg backdrop-blur-md">
+          <div className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-white/10 bg-slate-950/85 px-2 py-1 text-[11px] text-slate-300 shadow-lg backdrop-blur-md">
             <button
               type="button"
               onClick={() => setPreset('front')}
@@ -226,7 +251,11 @@ export function QuizOverlay() {
             <button
               type="button"
               onClick={() =>
-                requestQuizFocus(question.targetBoneId, question.targetSide)
+                requestQuizFocus(
+                  question.system,
+                  question.targetId,
+                  question.targetSide,
+                )
               }
               className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-sky-300 hover:bg-slate-800"
             >
@@ -243,19 +272,17 @@ export function QuizOverlay() {
             </button>
           </div>
 
-          {/* 2x2 Kompakt Şık Kartları */}
           <div
             role="group"
             aria-label="Sınav seçenekleri"
-            className="pointer-events-auto grid w-full max-w-xl grid-cols-2 gap-1.5"
+            className="pointer-events-auto grid w-full max-w-xl grid-cols-1 gap-1.5 sm:grid-cols-2"
           >
-            {question.options.map((optionBoneId, idx) => {
-              const label = formatBoneLabel(optionBoneId, config.nameFormat);
-              const isCorrectOption = optionBoneId === question.targetBoneId;
-              const isPicked = currentAnswer?.pickedBoneId === optionBoneId;
+            {question.options.map((opt, idx) => {
+              const isCorrectOption = opt.id === question.correctOptionId;
+              const isPicked = currentAnswer?.pickedOptionId === opt.id;
 
               let btnStyle =
-                'border-slate-700/85 bg-slate-950/92 text-slate-100 hover:border-sky-500/60 hover:bg-slate-900';
+                'border-white/12 bg-slate-950/90 text-slate-100 hover:border-sky-400/60 hover:bg-slate-900';
               if (currentAnswer) {
                 if (isCorrectOption) {
                   btnStyle =
@@ -264,7 +291,7 @@ export function QuizOverlay() {
                   btnStyle = 'border-rose-500 bg-rose-600/25 text-rose-100';
                 } else {
                   btnStyle =
-                    'border-slate-800 bg-slate-950/75 text-slate-500 opacity-75';
+                    'border-white/5 bg-slate-950/70 text-slate-500 opacity-75';
                 }
               }
 
@@ -272,16 +299,16 @@ export function QuizOverlay() {
 
               return (
                 <button
-                  key={optionBoneId}
+                  key={opt.id}
                   type="button"
                   disabled={currentAnswer !== null}
-                  onClick={() => submitOptionAnswer(optionBoneId)}
-                  className={`flex min-h-12 items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-xs font-medium shadow-lg backdrop-blur-md transition-colors sm:px-3 sm:text-[13px] ${btnStyle}`}
+                  onClick={() => submitOptionAnswer(opt.id)}
+                  className={`flex min-h-11 items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-xs font-medium shadow-lg backdrop-blur-md transition-colors sm:px-3 ${btnStyle}`}
                 >
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-800/90 text-[11px] font-bold text-slate-200">
                     {letter}
                   </span>
-                  <span className="line-clamp-2 leading-tight">{label}</span>
+                  <span className="line-clamp-2 leading-tight">{opt.label}</span>
                 </button>
               );
             })}

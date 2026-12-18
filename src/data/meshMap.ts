@@ -85,16 +85,16 @@ export interface ExactMeshTarget {
  * Özel istisnalar veya doğrudan overrides için önceliklidir.
  */
 export const EXACT_MESH_MAP: Record<string, ExactMeshTarget> = {
-  'Atlas (C1)': { kind: 'bone', targetId: 'vertebrae_cervicales', side: 'midline' },
-  'Axis (C2)': { kind: 'bone', targetId: 'vertebrae_cervicales', side: 'midline' },
-  'Hyoid bone': { kind: 'bone', targetId: 'cranium', side: 'midline' },
+  'Atlas (C1)': { kind: 'bone', targetId: 'atlas_c1', side: 'midline' },
+  'Axis (C2)': { kind: 'bone', targetId: 'axis_c2', side: 'midline' },
+  'Hyoid bone': { kind: 'bone', targetId: 'os_hyoideum', side: 'midline' },
   'Manubrium of sternum': { kind: 'bone', targetId: 'sternum', side: 'midline' },
   'Body of sternum': { kind: 'bone', targetId: 'sternum', side: 'midline' },
   'Xiphoid process': { kind: 'bone', targetId: 'sternum', side: 'midline' },
   Sacrum: { kind: 'bone', targetId: 'sacrum', side: 'midline' },
   Coccyx: { kind: 'bone', targetId: 'coccyx', side: 'midline' },
   Mandible: { kind: 'bone', targetId: 'mandibula', side: 'midline' },
-  Vomer: { kind: 'bone', targetId: 'cranium', side: 'midline' },
+  Vomer: { kind: 'bone', targetId: 'vomer_facial_bones', side: 'midline' },
   'Nasal septal cartilage': {
     kind: 'auxiliary',
     targetId: 'cartilagines_nasi',
@@ -234,18 +234,26 @@ const RULE_LIST: Array<{
     pattern:
       /\b((phalan\w*).*(foot|pedis|halluc\w*|toe)|(foot|pedis|halluc\w*).*(phalan\w*))\b/,
   },
-  {
-    kind: 'bone',
-    targetId: 'ossa_carpi',
-    pattern:
-      /\b(ossa\s+carpi|carpal\w*|scaphoid\w*|lunat\w*|triquetr\w*|pisiform\w*|trapezium|trapezoid\w*|capitat\w*|hamat\w*)\b/,
-  },
-  {
-    kind: 'bone',
-    targetId: 'ossa_tarsi',
-    pattern:
-      /\b(ossa\s+tarsi|tarsal\w*|talus|calcane\w*|navicular\w*|cuboid\w*|cuneiform\w*)\b/,
-  },
+  // --- 2b) Tekil Karpal (El Bileği) Kemikleri (8 kart) ---
+  { kind: 'bone', targetId: 'scaphoideum', pattern: /\bscaphoid\w*\b/ },
+  { kind: 'bone', targetId: 'lunatum', pattern: /\blunat\w*\b/ },
+  { kind: 'bone', targetId: 'triquetrum', pattern: /\btriquetr\w*\b/ },
+  { kind: 'bone', targetId: 'pisiforme', pattern: /\bpisiform\w*\b/ },
+  { kind: 'bone', targetId: 'trapezium', pattern: /\btrapezium\b/ },
+  { kind: 'bone', targetId: 'trapezoideum', pattern: /\btrapezoid\w*\b/ },
+  { kind: 'bone', targetId: 'capitatum', pattern: /\bcapitat\w*\b/ },
+  { kind: 'bone', targetId: 'hamatum', pattern: /\bhamat\w*\b/ },
+  { kind: 'bone', targetId: 'ossa_carpi', pattern: /\b(ossa\s+carpi|carpal\w*)\b/ },
+
+  // --- 2c) Tekil Tarsal (Ayak Bileği) Kemikleri (7 kart) ---
+  { kind: 'bone', targetId: 'talus', pattern: /\btalus\b/ },
+  { kind: 'bone', targetId: 'calcaneus', pattern: /\bcalcane\w*\b/ },
+  { kind: 'bone', targetId: 'os_naviculare', pattern: /\bnavicular\w*\b/ },
+  { kind: 'bone', targetId: 'os_cuboideum', pattern: /\bcuboid\w*\b/ },
+  { kind: 'bone', targetId: 'os_cuneiforme_mediale', pattern: /\bmedial\s+cuneiform\b/ },
+  { kind: 'bone', targetId: 'os_cuneiforme_intermedium', pattern: /\bintermediate\s+cuneiform\b/ },
+  { kind: 'bone', targetId: 'os_cuneiforme_laterale', pattern: /\blateral\s+cuneiform\b/ },
+  { kind: 'bone', targetId: 'ossa_tarsi', pattern: /\b(ossa\s+tarsi|tarsal\w*|cuneiform\w*)\b/ },
 
   // --- 3) Alt Ekstremite ---
   { kind: 'bone', targetId: 'femur', pattern: /\b(femur|os\s+femoris|femor\w*)\b/ },
@@ -282,10 +290,12 @@ const RULE_LIST: Array<{
   // --- 7) Omurga ---
   { kind: 'bone', targetId: 'sacrum', pattern: /\b(sacrum|os\s+sacrum|sacral\w*)\b/ },
   { kind: 'bone', targetId: 'coccyx', pattern: /\b(coccyx|os\s+coccygis|coccyg\w*)\b/ },
+  { kind: 'bone', targetId: 'atlas_c1', pattern: /\b(atlas|c1)\b/ },
+  { kind: 'bone', targetId: 'axis_c2', pattern: /\b(axis|c2)\b/ },
   {
     kind: 'bone',
     targetId: 'vertebrae_cervicales',
-    pattern: /\b(cervical\w*|atlas|axis|vertebra\s+c[1-7]|c[1-7])\b/,
+    pattern: /\b(cervical\w*|vertebra\s+c[1-7]|c[3-7])\b/,
   },
   {
     kind: 'bone',
@@ -298,22 +308,120 @@ const RULE_LIST: Array<{
     pattern: /\b(lumbar\w*|lumbal\w*|vertebra\s+l[1-5]|l[1-5])\b/,
   },
 
-  // --- 8) Kafa Kemikleri ---
+  // --- 8) Kafa ve Yüz Kemikleri (Tekil Kartlar) ---
   { kind: 'bone', targetId: 'mandibula', pattern: /\b(mandible|mandibul\w*)\b/ },
+  { kind: 'bone', targetId: 'os_hyoideum', pattern: /\bhyoid\b/ },
+  { kind: 'bone', targetId: 'os_frontale', pattern: /\bfrontal\w*\b/ },
+  { kind: 'bone', targetId: 'os_parietale', pattern: /\bparietal\w*\b/ },
+  { kind: 'bone', targetId: 'os_occipitale', pattern: /\boccipital\w*\b/ },
+  { kind: 'bone', targetId: 'os_temporale', pattern: /\btemporal\w*\b/ },
+  { kind: 'bone', targetId: 'os_sphenoidale', pattern: /\bsphenoid\w*\b/ },
+  { kind: 'bone', targetId: 'os_ethmoidale', pattern: /\bethmoid\w*\b/ },
+  { kind: 'bone', targetId: 'maxilla', pattern: /\bmaxilla\w*\b/ },
+  { kind: 'bone', targetId: 'os_zygomaticum', pattern: /\bzygomatic\w*\b/ },
+  { kind: 'bone', targetId: 'os_nasale', pattern: /\bnasal\s+bone\b/ },
+  {
+    kind: 'bone',
+    targetId: 'vomer_facial_bones',
+    pattern: /\b(vomer|lacrimal\w*|palatin\w*|concha\w*)\b/,
+  },
   {
     kind: 'bone',
     targetId: 'cranium',
-    pattern:
-      /\b(cranium|skull|calvaria|frontal\w*|parietal\w*|occipital\w*|temporal\w*|sphenoid\w*|ethmoid\w*|maxilla\w*|zygomatic\w*|nasal\s+bone|lacrimal\w*|palatin\w*|vomer|concha\w*|hyoid|malleus|incus|stapes|neurocranium|viscerocranium)\b/,
+    pattern: /\b(cranium|skull|calvaria|malleus|incus|stapes|neurocranium|viscerocranium)\b/,
   },
 ];
 
+const ROMAN_NUMERALS = [
+  '',
+  'I',
+  'II',
+  'III',
+  'IV',
+  'V',
+  'VI',
+  'VII',
+  'VIII',
+  'IX',
+  'X',
+  'XI',
+  'XII',
+];
+
+const ORDINAL_WORD_TO_NUM: Record<string, number> = {
+  first: 1,
+  second: 2,
+  third: 3,
+  fourth: 4,
+  fifth: 5,
+  sixth: 6,
+  seventh: 7,
+  eighth: 8,
+  ninth: 9,
+  tenth: 10,
+  eleventh: 11,
+  twelfth: 12,
+};
+
+function localizeBonePartLabel(cleanName: string): string {
+  const lower = cleanName.toLowerCase();
+
+  // Tekil omurlar: "Thoracic vertebra (T4)" veya "4th thoracic vertebra"
+  const cMatch = lower.match(/\bc([1-7])\b/) ?? lower.match(/\b([1-7])(?:st|nd|rd|th)\s+cervical/);
+  if (cMatch && lower.includes('cervical')) {
+    const n = Number(cMatch[1]);
+    if (n === 7) return '7. Boyun Omuru (Vertebra prominens) · C7';
+    return `${n}. Boyun Omuru · Vertebra cervicalis ${ROMAN_NUMERALS[n] ?? n}`;
+  }
+  const tMatch = lower.match(/\bt(1[0-2]|[1-9])\b/) ?? lower.match(/\b(1[0-2]|[1-9])(?:st|nd|rd|th)\s+thoracic/);
+  if (tMatch && lower.includes('thoracic')) {
+    const n = Number(tMatch[1]);
+    return `${n}. Torakal Omur · Vertebra thoracica ${ROMAN_NUMERALS[n] ?? n}`;
+  }
+  const lMatch = lower.match(/\bl([1-5])\b/) ?? lower.match(/\b([1-5])(?:st|nd|rd|th)\s+lumbar/);
+  if (lMatch && lower.includes('lumbar')) {
+    const n = Number(lMatch[1]);
+    return `${n}. Bel Omuru · Vertebra lumbalis ${ROMAN_NUMERALS[n] ?? n}`;
+  }
+
+  // Kostal kıkırdaklar: "Costal cartilage of fifth rib"
+  const cartWordMatch = lower.match(
+    /costal\s+cartilage\s+of\s+(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth)\s+rib/,
+  );
+  if (cartWordMatch) {
+    const n = ORDINAL_WORD_TO_NUM[cartWordMatch[1]];
+    return `${n}. Kostal Kıkırdak · Cartilago costalis ${ROMAN_NUMERALS[n]}`;
+  }
+
+  // Tekil kaburgalar: "Fifth rib" veya "5th rib"
+  const ribWordMatch = lower.match(
+    /\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth)\s+rib\b/,
+  );
+  if (ribWordMatch) {
+    const n = ORDINAL_WORD_TO_NUM[ribWordMatch[1]];
+    return `${n}. Kaburga · Costa ${ROMAN_NUMERALS[n]}`;
+  }
+  const ribNumMatch = lower.match(/\b(1[0-2]|[1-9])(?:st|nd|rd|th)\s+rib\b/);
+  if (ribNumMatch) {
+    const n = Number(ribNumMatch[1]);
+    return `${n}. Kaburga · Costa ${ROMAN_NUMERALS[n]}`;
+  }
+
+  if (lower.includes('manubrium')) return 'Manubrium sterni (Sternum Üst Parçası)';
+  if (lower.includes('body of sternum')) return 'Corpus sterni (Sternum Gövdesi)';
+  if (lower.includes('xiphoid')) return 'Processus xiphoideus (Ksifoid Çıkıntı)';
+
+  return cleanName;
+}
+
 /**
- * Bir 3D mesh adını güvenli şekilde 25 kemik kaydına veya tanımlı yardımcı anatomik yapıya eşler.
+ * Bir 3D mesh adını güvenli şekilde 53 kemik kaydına veya tanımlı yardımcı anatomik yapıya eşler.
  * Karşılığı olmayan mesh'ler için ASLA rastgele kemik döndürmez (`matched: false`).
  */
 export function resolveMeshToBone(rawMeshName: string): MeshMatchResult {
-  const { side: parsedSide, normalizedKey, displayPartName } = parseMeshName(rawMeshName);
+  const { side: parsedSide, normalizedKey, displayPartName: rawDisplayPart } =
+    parseMeshName(rawMeshName);
+  const displayPartName = localizeBonePartLabel(rawDisplayPart);
 
   // 1) Birebir eşleştirme kontrolü
   const exact =

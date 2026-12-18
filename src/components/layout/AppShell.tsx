@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { getKeyPalpationLandmarks } from '../../data/landmarks';
 import { MUSCLES_BY_ID } from '../../data/muscles';
+import { REGION_FOCUS_MAP } from '../../data/regionFocus';
 import { useViewerStore } from '../../store/useViewerStore';
 import { useQuizStore } from '../../store/useQuizStore';
 import { TopBar } from './TopBar';
@@ -47,6 +48,8 @@ export function AppShell() {
   const errorMessage = useViewerStore((s) => s.errorMessage);
   const selectedBoneId = useViewerStore((s) => s.selectedBoneId);
   const selectedMuscleId = useViewerStore((s) => s.selectedMuscleId);
+  const selectedJointId = useViewerStore((s) => s.selectedJointId);
+  const selectedNerveId = useViewerStore((s) => s.selectedNerveId);
   const selectedAuxiliaryId = useViewerStore((s) => s.selectedAuxiliaryId);
   const selectedMeshName = useViewerStore((s) => s.selectedMeshName);
   const sheetState = useViewerStore((s) => s.sheetState);
@@ -56,6 +59,8 @@ export function AppShell() {
   const focusedInsertionMuscleId = useViewerStore(
     (s) => s.focusedInsertionMuscleId,
   );
+  const planes = useViewerStore((s) => s.planes);
+  const activeRegionFocus = useViewerStore((s) => s.activeRegionFocus);
   const selectedSystem = useViewerStore((s) => s.selectedSystem);
   const showSelectedLandmarks = useViewerStore((s) => s.showSelectedLandmarks);
   const selectedLandmarkId = useViewerStore((s) => s.selectedLandmarkId);
@@ -64,6 +69,7 @@ export function AppShell() {
   const hiddenMeshNames = useViewerStore((s) => s.hiddenMeshNames);
   const togglePalpationMode = useViewerStore((s) => s.togglePalpationMode);
   const setShowAllInsertions = useViewerStore((s) => s.setShowAllInsertions);
+  const setActiveRegionFocus = useViewerStore((s) => s.setActiveRegionFocus);
 
   const quizStage = useQuizStore((s) => s.stage);
   const quizMode = useQuizStore((s) => s.config.mode);
@@ -83,9 +89,35 @@ export function AppShell() {
     Boolean(
       selectedBoneId ||
         selectedMuscleId ||
+        selectedJointId ||
+        selectedNerveId ||
         selectedAuxiliaryId ||
         selectedMeshName,
     );
+
+  const activePlaneGuides = [
+    planes.sagittal
+      ? {
+          id: 'sagittal',
+          dot: 'bg-sky-400',
+          text: 'Sagittal: Fleksiyon / Ekstansiyon · Mediolateral Eksen',
+        }
+      : null,
+    planes.frontal
+      ? {
+          id: 'frontal',
+          dot: 'bg-emerald-400',
+          text: 'Frontal: Abdüksiyon / Addüksiyon · Anteroposterior Eksen',
+        }
+      : null,
+    planes.transverse
+      ? {
+          id: 'transverse',
+          dot: 'bg-amber-400',
+          text: 'Transvers: İnt. / Ekst. Rotasyon · Vertikal Eksen',
+        }
+      : null,
+  ].filter(Boolean) as Array<{ id: string; dot: string; text: string }>;
 
   useEffect(() => {
     if (!hasSelection || sheetState !== 'minimized') {
@@ -98,6 +130,30 @@ export function AppShell() {
       setDrawerListOpen(false);
     }
   }, [isQuizActive]);
+
+  // Masaüstü Ctrl+K / Cmd+K kısayolu: Yapılar panelini açıp evrensel aramaya odaklan
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (isQuizActive) return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        if (isDesktop) {
+          setDesktopListOpen(true);
+        } else {
+          setDrawerListOpen(true);
+        }
+        window.setTimeout(() => {
+          const input = document.getElementById(
+            'anatomy-universal-search',
+          ) as HTMLInputElement | null;
+          input?.focus();
+          input?.select();
+        }, 40);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isDesktop, isQuizActive]);
 
   const handleToggleList = () => {
     if (isQuizActive) return;
@@ -151,9 +207,25 @@ export function AppShell() {
 
           <LoadingOverlay />
 
-          {/* Normal laboratuvar üst yığını: Origo/Insertio Renk Rehberi + Palpasyon Modu + HiddenMeshesPill */}
+          {/* Normal laboratuvar üst yığını: Bölgesel Odak + Origo/Insertio + Düzlem Rehberi + Palpasyon + HiddenMeshesPill */}
           {!isQuizActive && (
             <div className="pointer-events-none absolute top-2.5 right-2.5 left-2.5 z-10 flex flex-col items-center gap-1.5 sm:top-3 sm:right-4 sm:left-4">
+              {activeRegionFocus !== 'all' && (
+                <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-sky-400/45 bg-slate-950/85 px-3 py-1 text-[11px] text-sky-100 shadow-xl backdrop-blur-md">
+                  <span>
+                    Odak: <strong>{REGION_FOCUS_MAP[activeRegionFocus].labelTr}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveRegionFocus('all')}
+                    className="inline-flex h-5 items-center gap-1 rounded-full border border-sky-400/40 bg-sky-500/20 px-2 text-[10px] font-medium text-sky-100 hover:bg-sky-500/35"
+                  >
+                    <span>Tüm Vücut</span>
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              )}
+
               {showInsertions && (
                 <div className="pointer-events-auto inline-flex max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-full border border-white/10 bg-slate-950/80 px-3 py-1 text-[11px] text-slate-200 shadow-xl backdrop-blur-md">
                   <span className="inline-flex items-center gap-1.5">
@@ -179,6 +251,17 @@ export function AppShell() {
                         · Tümü
                       </button>
                     )}
+                </div>
+              )}
+
+              {activePlaneGuides.length > 0 && (
+                <div className="pointer-events-auto inline-flex max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-full border border-white/10 bg-slate-950/80 px-3 py-1 text-[10.5px] text-slate-200 shadow-xl backdrop-blur-md">
+                  {activePlaneGuides.map((g) => (
+                    <span key={g.id} className="inline-flex items-center gap-1.5">
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${g.dot}`} />
+                      <span>{g.text}</span>
+                    </span>
+                  ))}
                 </div>
               )}
 

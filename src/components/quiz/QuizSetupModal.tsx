@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import {
   AlertCircle,
+  BookOpen,
   Clock,
   Crosshair,
   GraduationCap,
@@ -8,15 +9,16 @@ import {
   Play,
   X,
 } from 'lucide-react';
-import { BONES_DATA, BONE_REGIONS } from '../../data/bones';
+import { REGION_FOCUS_OPTIONS } from '../../data/regionFocus';
 import { useProgressStore } from '../../store/useProgressStore';
-import { getScopeBoneIds, useQuizStore } from '../../store/useQuizStore';
+import { getQuizPool, useQuizStore } from '../../store/useQuizStore';
 import { useViewerStore } from '../../store/useViewerStore';
 import type {
   QuizMode,
   QuizNameFormat,
   QuizQuestionCountOption,
   QuizScope,
+  QuizSystem,
   QuizTimerSeconds,
 } from '../../types/anatomy';
 
@@ -29,13 +31,53 @@ export function QuizSetupModal() {
 
   const modelStatus = useViewerStore((s) => s.modelStatus);
   const starredBoneIds = useProgressStore((s) => s.starredBoneIds);
-  const wrongBoneIds = useProgressStore((s) => s.wrongBoneIds);
+  const starredMuscleIds = useProgressStore((s) => s.starredMuscleIds);
+  const starredJointIds = useProgressStore((s) => s.starredJointIds);
+  const starredNerveIds = useProgressStore((s) => s.starredNerveIds);
+  const studiedBoneIds = useProgressStore((s) => s.studiedBoneIds);
+  const studiedMuscleIds = useProgressStore((s) => s.studiedMuscleIds);
+  const studiedJointIds = useProgressStore((s) => s.studiedJointIds);
+  const studiedNerveIds = useProgressStore((s) => s.studiedNerveIds);
   const quizStats = useProgressStore((s) => s.quizStats);
 
   const scopePool = useMemo(
-    () => getScopeBoneIds(config),
+    () => getQuizPool(config),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [config.scope, config.region, starredBoneIds, wrongBoneIds],
+    [
+      config.system,
+      config.scope,
+      config.regionFocus,
+      starredBoneIds,
+      starredMuscleIds,
+      starredJointIds,
+      starredNerveIds,
+      studiedBoneIds,
+      studiedMuscleIds,
+      studiedJointIds,
+      studiedNerveIds,
+    ],
+  );
+
+  const allCount = useMemo(
+    () => getQuizPool({ system: config.system, scope: 'all', regionFocus: 'all' }).length,
+    [config.system],
+  );
+  const starredCount = useMemo(
+    () =>
+      getQuizPool({ system: config.system, scope: 'starred', regionFocus: 'all' })
+        .length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [config.system, starredBoneIds, starredMuscleIds, starredJointIds, starredNerveIds],
+  );
+  const unstudiedCount = useMemo(
+    () =>
+      getQuizPool({
+        system: config.system,
+        scope: 'unstudied',
+        regionFocus: 'all',
+      }).length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [config.system, studiedBoneIds, studiedMuscleIds, studiedJointIds, studiedNerveIds],
   );
 
   if (stage !== 'setup') return null;
@@ -46,23 +88,36 @@ export function QuizSetupModal() {
       ? scopePool.length
       : Math.min(config.questionCount, scopePool.length);
 
+  const systems: Array<{ id: QuizSystem; label: string }> = [
+    { id: 'bones', label: 'Kemikler' },
+    { id: 'muscles', label: 'Kaslar' },
+    { id: 'joints', label: 'Bağlar' },
+    { id: 'nerves', label: 'Sinirler' },
+    { id: 'mixed', label: 'Karma' },
+  ];
+
   const modes: Array<{ id: QuizMode; title: string; desc: string }> = [
     {
       id: 'find_on_3d',
-      title: '3D Üzerinde Bul',
-      desc: 'İstenen kemiği (ve tarafı) 3D iskelet üzerinde bulup tıklayın.',
+      title: "3D'de Bul",
+      desc: 'Sorulan yapıyı 3D modelde bulup tıklayın.',
     },
     {
       id: 'identify_from_3d',
-      title: '3D Üzerinden Tanı (Çan)',
-      desc: 'Vurgulanan kemiği 4 akıllı şık arasından doğru seçin.',
+      title: "3D'de Tanı",
+      desc: 'Vurgulanan yapıyı 4 şıktan seçin.',
+    },
+    {
+      id: 'ftr_clinical',
+      title: 'FTR Klinik',
+      desc: 'İnnervasyon, hareket, kök ve klinik soru.',
     },
   ];
 
   const formats: Array<{ id: QuizNameFormat; label: string }> = [
-    { id: 'both', label: 'Türkçe + Latince' },
-    { id: 'latin', label: 'Sadece Latince' },
-    { id: 'turkish', label: 'Sadece Türkçe' },
+    { id: 'both', label: 'TR + LA' },
+    { id: 'latin', label: 'Latince' },
+    { id: 'turkish', label: 'Türkçe' },
   ];
 
   const scopes: Array<{
@@ -71,38 +126,42 @@ export function QuizSetupModal() {
     count: number;
     disabled: boolean;
   }> = [
-    {
-      id: 'all',
-      label: 'Tüm Kemikler',
-      count: BONES_DATA.length,
-      disabled: false,
-    },
+    { id: 'all', label: 'Tümü', count: allCount, disabled: false },
     {
       id: 'region',
-      label: 'Seçili Bölge',
-      count: BONES_DATA.filter((b) => b.region === config.region).length,
+      label: 'Bölge Seç',
+      count:
+        config.regionFocus === 'all'
+          ? allCount
+          : getQuizPool({
+              system: config.system,
+              scope: 'region',
+              regionFocus: config.regionFocus,
+            }).length,
       disabled: false,
     },
     {
       id: 'starred',
       label: 'Yıldızlılarım',
-      count: starredBoneIds.length,
-      disabled: starredBoneIds.length === 0,
+      count: starredCount,
+      disabled: starredCount === 0,
     },
     {
-      id: 'wrong',
-      label: 'Yanlış Yaptıklarım',
-      count: wrongBoneIds.length,
-      disabled: wrongBoneIds.length === 0,
+      id: 'unstudied',
+      label: 'Çalışmadıklarım',
+      count: unstudiedCount,
+      disabled: unstudiedCount === 0,
     },
   ];
 
-  const countOptions: QuizQuestionCountOption[] = [5, 10, 15, 'all'];
+  const countOptions: QuizQuestionCountOption[] = [5, 10, 15, 20];
   const timerOptions: Array<{ value: QuizTimerSeconds; label: string }> = [
     { value: 0, label: 'Süresiz' },
-    { value: 30, label: '30 sn / soru' },
-    { value: 60, label: '60 sn / soru' },
+    { value: 30, label: '30 sn' },
+    { value: 60, label: '60 sn' },
   ];
+
+  const bestForSystem = quizStats.bestScoreBySystem?.[config.system];
 
   return (
     <div
@@ -113,23 +172,25 @@ export function QuizSetupModal() {
       onClick={closeQuiz}
     >
       <div
-        className="flex max-h-[90dvh] w-full max-w-lg flex-col rounded-2xl border border-slate-700/85 bg-slate-900 text-slate-100 shadow-2xl"
+        className="flex max-h-[90dvh] w-full max-w-lg flex-col rounded-2xl border border-white/12 bg-slate-950/96 text-slate-100 shadow-2xl backdrop-blur-xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Başlık */}
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-800 px-4 py-3.5 sm:px-5">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 py-3 sm:px-5">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-500/35 bg-sky-500/15 text-sky-400">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-400/35 bg-sky-500/15 text-sky-400">
               <GraduationCap className="h-5 w-5" />
             </div>
             <div>
               <h2 id="quiz-setup-title" className="text-base font-semibold text-slate-50">
-                3D Pratik (Çan) Sınavı
+                3D Pratik &amp; FTR Sınavı
               </h2>
               <p className="text-[11px] text-slate-400">
-                {quizStats.completedQuizzes > 0
-                  ? `${quizStats.completedQuizzes} sınav · ${quizStats.totalCorrect}/${quizStats.totalQuestionsSolved} doğru`
-                  : 'İskelet anatomisi uygulamalı sınav kurulumu'}
+                {bestForSystem !== undefined
+                  ? `Bu sistemde en iyi skor: %${bestForSystem}`
+                  : quizStats.completedQuizzes > 0
+                    ? `${quizStats.completedQuizzes} sınav · ${quizStats.totalCorrect}/${quizStats.totalQuestionsSolved} doğru`
+                    : 'Çoklu sistem uygulamalı anatomi sınavı'}
               </p>
             </div>
           </div>
@@ -138,28 +199,50 @@ export function QuizSetupModal() {
             type="button"
             onClick={closeQuiz}
             aria-label="Sınav penceresini kapat"
-            className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-800 hover:text-white"
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-800 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Ayarlar */}
+        {/* 3 Hızlı Seçim */}
         <div className="panel-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
           {modelStatus !== 'loaded' && (
             <div className="flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-200">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-              <p>
-                3D pratik sınav için <code>public/models/skeleton.glb</code> modelinin
-                yüklü olması gerekir.
-              </p>
+              <p>3D pratik sınav için 3D iskelet modelinin yüklü olması gerekir.</p>
             </div>
           )}
 
-          {/* 1) Sınav Modu */}
+          {/* 1) Sistem Seçimi */}
           <div>
-            <p className="text-xs font-semibold text-slate-300">1. Sınav Modu</p>
-            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <p className="text-xs font-semibold text-slate-300">1. Sistem Seçimi</p>
+            <div className="mt-2 grid grid-cols-5 gap-1">
+              {systems.map((sys) => {
+                const active = config.system === sys.id;
+                return (
+                  <button
+                    key={sys.id}
+                    type="button"
+                    onClick={() => updateConfig({ system: sys.id })}
+                    aria-pressed={active}
+                    className={`min-h-9 rounded-xl border px-1 text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'border-sky-400 bg-sky-500/20 text-sky-100'
+                        : 'border-white/10 bg-slate-900/75 text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    {sys.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2) Sınav Türü */}
+          <div>
+            <p className="text-xs font-semibold text-slate-300">2. Sınav Türü</p>
+            <div className="mt-2 grid grid-cols-3 gap-1.5">
               {modes.map((m) => {
                 const active = config.mode === m.id;
                 return (
@@ -168,69 +251,34 @@ export function QuizSetupModal() {
                     type="button"
                     onClick={() => updateConfig({ mode: m.id })}
                     aria-pressed={active}
-                    className={`rounded-xl border p-3 text-left transition-colors ${
+                    className={`rounded-xl border p-2.5 text-left transition-colors ${
                       active
-                        ? 'border-sky-500 bg-sky-500/15 text-white'
-                        : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:bg-slate-800/80'
+                        ? 'border-sky-400 bg-sky-500/18 text-white'
+                        : 'border-white/10 bg-slate-900/70 text-slate-300 hover:bg-slate-800'
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 text-xs font-semibold">
+                    <div className="flex items-center gap-1 text-xs font-semibold">
                       {m.id === 'find_on_3d' ? (
-                        <Crosshair className="h-3.5 w-3.5 text-sky-400" />
+                        <Crosshair className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                      ) : m.id === 'identify_from_3d' ? (
+                        <HelpCircle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                       ) : (
-                        <HelpCircle className="h-3.5 w-3.5 text-amber-400" />
+                        <BookOpen className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                       )}
-                      <span>{m.title}</span>
+                      <span className="truncate">{m.title}</span>
                     </div>
-                    <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                    <p className="mt-1 text-[10.5px] leading-snug text-slate-400">
                       {m.desc}
                     </p>
                   </button>
                 );
               })}
             </div>
-
-            {config.mode === 'find_on_3d' && (
-              <label className="mt-2 flex cursor-pointer items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs text-slate-300">
-                <span>Çift kemiklerde Sağ / Sol taraf ayrımı sor</span>
-                <input
-                  type="checkbox"
-                  checked={config.askLaterality}
-                  onChange={(e) => updateConfig({ askLaterality: e.target.checked })}
-                  className="h-4 w-4 accent-sky-500"
-                />
-              </label>
-            )}
           </div>
 
-          {/* 2) Dil / İsim Formatı */}
+          {/* 3) Kapsam & Bölge */}
           <div>
-            <p className="text-xs font-semibold text-slate-300">2. İsim Formatı</p>
-            <div className="mt-2 grid grid-cols-3 gap-1.5">
-              {formats.map((f) => {
-                const active = config.nameFormat === f.id;
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => updateConfig({ nameFormat: f.id })}
-                    aria-pressed={active}
-                    className={`min-h-10 rounded-xl border px-2 text-xs font-medium transition-colors ${
-                      active
-                        ? 'border-sky-500 bg-sky-600 text-white'
-                        : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:bg-slate-800'
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 3) Soru Kapsamı */}
-          <div>
-            <p className="text-xs font-semibold text-slate-300">3. Soru Kapsamı</p>
+            <p className="text-xs font-semibold text-slate-300">3. Kapsam ve Filtre</p>
             <div className="mt-2 grid grid-cols-2 gap-1.5">
               {scopes.map((sc) => {
                 const active = config.scope === sc.id;
@@ -241,16 +289,16 @@ export function QuizSetupModal() {
                     disabled={sc.disabled}
                     onClick={() => updateConfig({ scope: sc.id })}
                     aria-pressed={active}
-                    className={`flex min-h-10 items-center justify-between rounded-xl border px-3 text-xs font-medium transition-colors ${
+                    className={`flex min-h-9 items-center justify-between rounded-xl border px-3 text-xs font-medium transition-colors ${
                       sc.disabled
-                        ? 'cursor-not-allowed border-slate-800/70 bg-slate-950/30 text-slate-600'
+                        ? 'cursor-not-allowed border-white/5 bg-slate-950/40 text-slate-600'
                         : active
-                          ? 'border-sky-500 bg-sky-500/15 text-sky-100'
-                          : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:bg-slate-800'
+                          ? 'border-sky-400 bg-sky-500/20 text-sky-100'
+                          : 'border-white/10 bg-slate-900/75 text-slate-300 hover:bg-slate-800'
                     }`}
                   >
                     <span>{sc.label}</span>
-                    <span className="rounded bg-slate-800/80 px-1.5 py-0.5 text-[10px]">
+                    <span className="rounded bg-slate-800/90 px-1.5 py-0.5 text-[10px]">
                       {sc.count}
                     </span>
                   </button>
@@ -259,23 +307,22 @@ export function QuizSetupModal() {
             </div>
 
             {config.scope === 'region' && (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {BONE_REGIONS.map((region) => {
-                  const active = config.region === region.id;
-                  const count = BONES_DATA.filter((b) => b.region === region.id).length;
+              <div className="mt-2 flex flex-wrap gap-1">
+                {REGION_FOCUS_OPTIONS.filter((r) => r.id !== 'all').map((region) => {
+                  const active = config.regionFocus === region.id;
                   return (
                     <button
                       key={region.id}
                       type="button"
-                      onClick={() => updateConfig({ region: region.id })}
+                      onClick={() => updateConfig({ regionFocus: region.id })}
                       aria-pressed={active}
-                      className={`min-h-8 rounded-lg border px-2.5 text-[11px] font-medium transition-colors ${
+                      className={`min-h-7 rounded-lg border px-2 text-[11px] font-medium transition-colors ${
                         active
-                          ? 'border-sky-500 bg-sky-600 text-white'
-                          : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:bg-slate-800'
+                          ? 'border-sky-400 bg-sky-600 text-white'
+                          : 'border-white/10 bg-slate-900/75 text-slate-300 hover:bg-slate-800'
                       }`}
                     >
-                      {region.shortLabelTr} ({count})
+                      {region.shortLabelTr}
                     </button>
                   );
                 })}
@@ -283,35 +330,28 @@ export function QuizSetupModal() {
             )}
           </div>
 
-          {/* 4) Soru Sayısı & 5) Süre */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {/* Soru Sayısı, Süre ve Dil */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
-              <p className="text-xs font-semibold text-slate-300">
-                4. Soru Sayısı{' '}
-                <span className="font-normal text-slate-400">
-                  (Mevcut: {scopePool.length})
-                </span>
+              <p className="text-[11px] font-semibold text-slate-300">
+                Soru ({scopePool.length})
               </p>
-              <div className="mt-2 grid grid-cols-4 gap-1">
+              <div className="mt-1.5 grid grid-cols-4 gap-1">
                 {countOptions.map((opt) => {
                   const active = config.questionCount === opt;
-                  const exceeds = typeof opt === 'number' && opt > scopePool.length;
                   return (
                     <button
                       key={String(opt)}
                       type="button"
-                      disabled={exceeds}
                       onClick={() => updateConfig({ questionCount: opt })}
                       aria-pressed={active}
-                      className={`min-h-9 rounded-xl border text-xs font-medium transition-colors ${
-                        exceeds
-                          ? 'cursor-not-allowed border-slate-800/60 bg-slate-950/30 text-slate-600'
-                          : active
-                            ? 'border-sky-500 bg-sky-600 text-white'
-                            : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:bg-slate-800'
+                      className={`min-h-8 rounded-lg border text-xs font-medium ${
+                        active
+                          ? 'border-sky-400 bg-sky-600 text-white'
+                          : 'border-white/10 bg-slate-900/75 text-slate-300 hover:bg-slate-800'
                       }`}
                     >
-                      {opt === 'all' ? 'Tümü' : opt}
+                      {opt}
                     </button>
                   );
                 })}
@@ -319,11 +359,11 @@ export function QuizSetupModal() {
             </div>
 
             <div>
-              <p className="flex items-center gap-1 text-xs font-semibold text-slate-300">
-                <Clock className="h-3.5 w-3.5 text-slate-400" />
-                <span>5. Süre (Çan Modu)</span>
+              <p className="flex items-center gap-1 text-[11px] font-semibold text-slate-300">
+                <Clock className="h-3 w-3 text-slate-400" />
+                <span>Süre</span>
               </p>
-              <div className="mt-2 grid grid-cols-3 gap-1">
+              <div className="mt-1.5 grid grid-cols-3 gap-1">
                 {timerOptions.map((t) => {
                   const active = config.timerSeconds === t.value;
                   return (
@@ -332,10 +372,10 @@ export function QuizSetupModal() {
                       type="button"
                       onClick={() => updateConfig({ timerSeconds: t.value })}
                       aria-pressed={active}
-                      className={`min-h-9 rounded-xl border px-1 text-[11px] font-medium transition-colors ${
+                      className={`min-h-8 rounded-lg border px-1 text-[11px] font-medium ${
                         active
-                          ? 'border-sky-500 bg-sky-600 text-white'
-                          : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:bg-slate-800'
+                          ? 'border-sky-400 bg-sky-600 text-white'
+                          : 'border-white/10 bg-slate-900/75 text-slate-300 hover:bg-slate-800'
                       }`}
                     >
                       {t.label}
@@ -344,15 +384,39 @@ export function QuizSetupModal() {
                 })}
               </div>
             </div>
+
+            <div>
+              <p className="text-[11px] font-semibold text-slate-300">İsim Dili</p>
+              <div className="mt-1.5 grid grid-cols-3 gap-1">
+                {formats.map((f) => {
+                  const active = config.nameFormat === f.id;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => updateConfig({ nameFormat: f.id })}
+                      aria-pressed={active}
+                      className={`min-h-8 rounded-lg border px-1 text-[11px] font-medium ${
+                        active
+                          ? 'border-sky-400 bg-sky-600 text-white'
+                          : 'border-white/10 bg-slate-900/75 text-slate-300 hover:bg-slate-800'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Alt Başlat Çubuğu */}
-        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-800 px-4 py-3 sm:px-5">
+        {/* Başlat */}
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-white/10 px-4 py-3 sm:px-5">
           <p className="text-xs text-slate-400">
             {canStart
               ? `${effectiveCount} soruluk sınav hazır`
-              : 'Başlatmak için uygun kapsam seçin'}
+              : `Seçili filtrede uygun kayıt yok (${scopePool.length})`}
           </p>
 
           <button
@@ -366,7 +430,7 @@ export function QuizSetupModal() {
             }`}
           >
             <Play className="h-4 w-4 fill-current" />
-            <span>Sınavı Başlat</span>
+            <span>Başlat</span>
           </button>
         </div>
       </div>
