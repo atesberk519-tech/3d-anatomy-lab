@@ -1,0 +1,259 @@
+import { useEffect } from 'react';
+import * as THREE from 'three';
+import { useThree } from '@react-three/fiber';
+import { useViewerStore } from '../store/useViewerStore';
+import { useQuizStore } from '../store/useQuizStore';
+import { resolveMeshToBone } from '../data/meshMap';
+import { resolveMuscleMesh } from '../data/muscleMeshMap';
+import { sceneRegistry } from './sceneRegistry';
+
+const TAP_MOVEMENT_THRESHOLD_PX = 7;
+
+/**
+ * İskelet, Kas Sistemi ve 3D Palpasyon Pinleri için TEK birleşik raycaster ve
+ * katman soyma (gizleme) yöneticisi.
+ * - 7 px tap-vs-drag koruması (dokunmatik ve fare).
+ * - En öndeki görünür, gizlenmemiş mesh'i (kas, tendon, fasya veya kemik) seçer.
+ * - Gizli kemik/kas/fasyaları kesinlikle yok sayar; tıklama doğrudan alttaki yapıya geçer.
+ */
+export function SceneInteraction() {
+  const { camera, gl } = useThree();
+  const hideSelectionSeq = useViewerStore((s) => s.hideSelectionSeq);
+  const hideMeshBatch = useViewerStore((s) => s.hideMeshBatch);
+
+  // 1) Seçili yapıyı (kemik VEYA kas/fasya/tendon) gizleme isteği
+  useEffect(() => {
+    if (hideSelectionSeq === 0) return;
+
+    const state = useViewerStore.getState();
+    const hiddenSet = new Set(state.hiddenMeshNames);
+    const targets: string[] = [];
+
+    if (state.selectedSystem === 'muscle') {
+      for (const item of sceneRegistry.muscleMeshes) {
+        if (hiddenSet.has(item.meshName)) continue;
+        if (item.category === 'fascia' && !state.showFascia) continue;
+        if (state.selectedMeshName) {
+          if (item.meshName === state.selectedMeshName) targets.push(item.meshName);
+        } else if (state.selectedMuscleId && item.muscleId === state.selectedMuscleId) {
+          targets.push(item.meshName);
+        }
+      }
+    } else {
+      for (const item of sceneRegistry.skeletonMeshes) {
+        if (hiddenSet.has(item.meshName)) continue;
+        if (state.selectedMeshName) {
+          if (item.meshName === state.selectedMeshName) targets.push(item.meshName);
+        } else if (state.selectedBoneId && item.boneId === state.selectedBoneId) {
+          targets.push(item.meshName);
+        } else if (
+          state.selectedAuxiliaryId &&
+          item.auxiliaryId === state.selectedAuxiliaryId
+        ) {
+          targets.push(item.meshName);
+        }
+      }
+    }
+
+    if (targets.length > 0) {
+      hideMeshBatch(targets, true);
+    }
+  }, [hideSelectionSeq, hideMeshBatch]);
+
+  // 2) Birleşik tap-vs-drag raycasting (pinler -> kaslar + kemikler mesafe sıralı)
+  useEffect(() => {
+    const domElement = gl.domElement;
+    const raycaster = new THREE.Raycaster() as THREE.Raycaster & {
+      firstHitOnly?: boolean;
+    };
+    raycaster.firstHitOnly = true;
+
+    const pointerNdc = new THREE.Vector2();
+    let downInfo: { x: number; y: number; pointerId: number } | null = null;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!event.isPrimary) return;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      downInfo = {
+        x: event.clientX,
+        y: event.clientY,
+        pointerId: event.pointerId,
+      };
+    };
+
+    const handlePointerUp = (event: PointerEvent) => {
+      if (!downInfo || event.pointerId !== downInfo.pointerId) return;
+
+      const movedPx = Math.hypot(
+        event.clientX - downInfo.x,
+        event.clientY - downInfo.y,
+      );
+      downInfo = null;
+
+      if (movedPx > TAP_MOVEMENT_THRESHOLD_PX) return;
+
+      const rect = domElement.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      pointerNdc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointerNdc, camera);
+
+      const viewerState = useViewerStore.getState();
+      const quizState = useQuizStore.getState();
+      const hiddenSet = new Set(viewerState.hiddenMeshNames);
+
+      // A) SINAV MODU — yalnızca görünür iskelet mesh'leri taranır
+      if (quizState.stage === 'active') {
+        const visibleBoneMeshes = sceneRegistry.skeletonMeshes
+          .filter((item) => item.mesh.visible && !hiddenSet.has(item.meshName))
+          .map((item) => item.mesh);
+
+        if (visibleBoneMeshes.length === 0) return;
+        const hits = raycaster.intersectObjects(visibleBoneMeshes, false);
+        if (hits.length === 0) return;
+
+        const hitMesh = hits[0].object;
+        if (!(hitMesh instanceof THREE.Mesh)) return;
+
+        const rawName =
+          (typeof hitMesh.userData?.anatomyRawName === 'string' &&
+            hitMesh.userData.anatomyRawName) ||
+          hitMesh.name;
+
+        if (quizState.quizHideMode) {
+          viewerState.hideMeshBatch([rawName], false);
+          return;
+        }
+
+        if (
+          quizState.config.mode === 'find_on_3d' &&
+          quizState.currentAnswer === null
+        ) {
+          const match = resolveMeshToBone(rawName);
+          quizState.submit3DAnswer(
+            rawName,
+            match.boneId,
+            match.side,
+            match.displayPartName,
+          );
+        }
+        return;
+      }
+
+      // B) NORMAL LABORATUVAR MODU
+      // 1) Önce görünür 3D palpasyon pinlerini kontrol et (iskelet görünürse)
+      const pinsMesh = sceneRegistry.pinsInstancedMesh;
+      if (
+        viewerState.showSkeleton &&
+        pinsMesh &&
+        sceneRegistry.visibleLandmarks.length > 0
+      ) {
+        const pinHits = raycaster.intersectObject(pinsMesh, false);
+        if (pinHits.length > 0 && typeof pinHits[0].instanceId === 'number') {
+          const hitLandmark =
+            sceneRegistry.visibleLandmarks[pinHits[0].instanceId];
+          if (hitLandmark) {
+            viewerState.selectLandmark(hitLandmark, {
+              focus: false,
+              from3D: true,
+            });
+            return;
+          }
+        }
+      }
+
+      const hasSel = Boolean(
+        viewerState.selectedBoneId ||
+          viewerState.selectedMuscleId ||
+          viewerState.selectedMeshName ||
+          viewerState.selectedAuxiliaryId,
+      );
+
+      // 2) Tüm görünür, gizlenmemiş kas + iskelet mesh'lerini tek dizide topla
+      const candidateMeshes: THREE.Mesh[] = [];
+
+      if (viewerState.showMuscles) {
+        for (const item of sceneRegistry.muscleMeshes) {
+          if (!item.mesh.visible || hiddenSet.has(item.meshName)) continue;
+          if (item.category === 'fascia' && !viewerState.showFascia) continue;
+          candidateMeshes.push(item.mesh);
+        }
+      }
+
+      if (viewerState.showSkeleton) {
+        for (const item of sceneRegistry.skeletonMeshes) {
+          if (!item.mesh.visible || hiddenSet.has(item.meshName)) continue;
+          // İzolasyon açıkken hayalet kemikler tıklamayı yakalamasın
+          if (viewerState.isIsolated && hasSel) {
+            if (viewerState.selectedSystem === 'muscle') continue;
+            if (viewerState.selectedMeshName) {
+              if (item.meshName !== viewerState.selectedMeshName) continue;
+            } else if (viewerState.selectedBoneId) {
+              if (item.boneId !== viewerState.selectedBoneId) continue;
+            } else if (viewerState.selectedAuxiliaryId) {
+              if (item.auxiliaryId !== viewerState.selectedAuxiliaryId) continue;
+            }
+          }
+          candidateMeshes.push(item.mesh);
+        }
+      }
+
+      if (candidateMeshes.length === 0) return;
+
+      // Mesafeye göre sıralı tek raycast — en öndeki görünür yapı kazanır
+      const hits = raycaster.intersectObjects(candidateMeshes, false);
+      if (hits.length === 0) {
+        if (hasSel && viewerState.sheetState !== 'minimized') {
+          viewerState.setSheetState('minimized');
+        }
+        return;
+      }
+
+      const hitMesh = hits[0].object;
+      if (!(hitMesh instanceof THREE.Mesh)) return;
+
+      const rawName =
+        (typeof hitMesh.userData?.anatomyRawName === 'string' &&
+          hitMesh.userData.anatomyRawName) ||
+        hitMesh.name;
+
+      if (hitMesh.userData?.anatomySystem === 'muscle') {
+        const match = resolveMuscleMesh(rawName);
+        viewerState.selectMuscleMeshFromScene(
+          rawName,
+          match.muscleId,
+          match.category,
+          match.side,
+          match.displayPartName,
+        );
+      } else {
+        const match = resolveMeshToBone(rawName);
+        viewerState.selectMeshFromScene(
+          rawName,
+          match.boneId,
+          match.auxiliaryId,
+          match.side,
+          match.displayPartName,
+        );
+      }
+    };
+
+    const handlePointerCancel = () => {
+      downInfo = null;
+    };
+
+    domElement.addEventListener('pointerdown', handlePointerDown);
+    domElement.addEventListener('pointerup', handlePointerUp);
+    domElement.addEventListener('pointercancel', handlePointerCancel);
+
+    return () => {
+      domElement.removeEventListener('pointerdown', handlePointerDown);
+      domElement.removeEventListener('pointerup', handlePointerUp);
+      domElement.removeEventListener('pointercancel', handlePointerCancel);
+    };
+  }, [gl, camera]);
+
+  return null;
+}

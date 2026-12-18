@@ -1,0 +1,472 @@
+import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { useThree } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { useViewerStore } from '../store/useViewerStore';
+import { useQuizStore } from '../store/useQuizStore';
+import { MUSCLES_BY_ID } from '../data/muscles';
+import { resolveMuscleMesh } from '../data/muscleMeshMap';
+import { buildGeometryBvh, ensureBvhPatched } from '../utils/bvhSetup';
+import {
+  applyMaterialTint,
+  disposeObject3D,
+  probeGlbAsset,
+  sceneRegistry,
+  snapshotAndCloneMaterials,
+} from './sceneRegistry';
+import type { IndexedMuscleMesh } from './sceneRegistry';
+import type { AnatomicalSide } from '../types/anatomy';
+
+ensureBvhPatched();
+
+const MUSCLES_URL = '/models/muscles.glb';
+const DRACO_PATH = '/draco/';
+
+const MUSCLE_HIGHLIGHT_COLOR = new THREE.Color('#38bdf8');
+const MUSCLE_HIGHLIGHT_EMISSIVE = new THREE.Color('#0284c7');
+const DIM_TINT = new THREE.Color('#1e293b');
+
+interface FloatingLabelAnchor {
+  position: [number, number, number];
+  title: string;
+  subtitle: string;
+}
+
+function getSideShortTr(side: AnatomicalSide | null): string {
+  if (side === 'left') return 'Sol';
+  if (side === 'right') return 'Sağ';
+  return '';
+}
+
+/**
+ * Kas Sistemi 3D Modeli (`public/models/muscles.glb`):
+ * - İsteğe bağlı (Lazy) yüklenir: kullanıcı Kas Sistemi katmanını ilk kez açtığında indirilir.
+ * - ASLA kendi BoundingBox'ına göre ayrı ortalama/ölçekleme yapmaz;
+ *   `skeleton.glb` ile birebir aynı ortak `modelTransform` (position, scale) grubu içinde çizilir.
+ * - Unmount sırasında tüm BVH, geometri, klonlanmış materyal, doku ve DRACOLoader kaynaklarını temizler.
+ */
+export function MusclesModel() {
+  const { invalidate } = useThree();
+  const [loadedScene, setLoadedScene] = useState<THREE.Group | null>(null);
+  const [labelAnchor, setLabelAnchor] = useState<FloatingLabelAnchor | null>(null);
+  const groupRef = useRef<THREE.Group>(null);
+  const indexedRef = useRef<IndexedMuscleMesh[]>([]);
+
+  const musclesEverEnabled = useViewerStore((s) => s.musclesEverEnabled);
+  const showMuscles = useViewerStore((s) => s.showMuscles);
+  const modelTransform = useViewerStore((s) => s.modelTransform);
+  const musclesOpacity = useViewerStore((s) => s.musclesOpacity);
+  const showFascia = useViewerStore((s) => s.showFascia);
+  const hiddenMeshNames = useViewerStore((s) => s.hiddenMeshNames);
+  const selectedSystem = useViewerStore((s) => s.selectedSystem);
+  const selectedMuscleId = useViewerStore((s) => s.selectedMuscleId);
+  const selectedMeshName = useViewerStore((s) => s.selectedMeshName);
+  const selectedPartLabel = useViewerStore((s) => s.selectedPartLabel);
+  const selectedSide = useViewerStore((s) => s.selectedSide);
+  const isIsolated = useViewerStore((s) => s.isIsolated);
+  const show3DLabel = useViewerStore((s) => s.show3DLabel);
+  const focusRequestSeq = useViewerStore((s) => s.focusRequestSeq);
+
+  const setMusclesStatus = useViewerStore((s) => s.setMusclesStatus);
+  const setMusclesLoadProgress = useViewerStore((s) => s.setMusclesLoadProgress);
+  const setMusclesStats = useViewerStore((s) => s.setMusclesStats);
+  const setMusclesErrorMessage = useViewerStore((s) => s.setMusclesErrorMessage);
+  const focusOnBounds = useViewerStore((s) => s.focusOnBounds);
+
+  const quizStage = useQuizStore((s) => s.stage);
+  const isQuizActive = quizStage === 'active';
+  const effectiveVisible = showMuscles && !isQuizActive;
+
+  // 1) Lazy-load `/models/muscles.glb` yalnızca ilk kez istendiğinde
+  useEffect(() => {
+    if (!musclesEverEnabled) return;
+
+    const abortController = new AbortController();
+    let activeRoot: THREE.Group | null = null;
+    let dracoLoader: DRACOLoader | null = null;
+    let disposed = false;
+
+    const run = async () => {
+      setMusclesStatus('checking');
+      setMusclesErrorMessage(null);
+      setMusclesLoadProgress(0);
+
+      const probe = await probeGlbAsset(MUSCLES_URL, abortController.signal);
+      if (disposed) return;
+
+      if (!probe.exists) {
+        indexedRef.current = [];
+        sceneRegistry.muscleMeshes = [];
+        setLoadedScene(null);
+        setMusclesStats(null);
+        setMusclesStatus('missing');
+        invalidate();
+        return;
+      }
+
+      setMusclesStatus('loading');
+      invalidate();
+
+      dracoLoader = new DRACOLoader();
+      dracoLoader.setDecoderPath(DRACO_PATH);
+      dracoLoader.preload();
+
+      const gltfLoader = new GLTFLoader();
+      gltfLoader.setDRACOLoader(dracoLoader);
+
+      gltfLoader.load(
+        MUSCLES_URL,
+        (gltf) => {
+          if (disposed) {
+            disposeObject3D(gltf.scene);
+            return;
+          }
+
+          const root = gltf.scene;
+          const rawBox = new THREE.Box3().setFromObject(root);
+          const rawSize = new THREE.Vector3();
+          rawBox.getSize(rawSize);
+
+          const meshNames: string[] = [];
+          const indexed: IndexedMuscleMesh[] = [];
+          let triangleCount = 0;
+
+          root.traverse((node) => {
+            if (!(node instanceof THREE.Mesh)) return;
+
+            node.castShadow = false;
+            node.receiveShadow = false;
+
+            const originalUserName =
+              typeof node.userData?.name === 'string' && node.userData.name.trim()
+                ? node.userData.name.trim()
+                : '';
+            const safeName =
+              originalUserName ||
+              node.name?.trim() ||
+              `Unnamed_Muscle_${meshNames.length + 1}`;
+
+            node.userData.anatomyRawName = safeName;
+            node.userData.anatomySystem = 'muscle';
+            meshNames.push(safeName);
+
+            const geom = node.geometry;
+            if (geom instanceof THREE.BufferGeometry) {
+              buildGeometryBvh(geom);
+              if (geom.index) {
+                triangleCount += Math.floor(geom.index.count / 3);
+              } else {
+                const posAttr = geom.getAttribute('position');
+                if (posAttr) {
+                  triangleCount += Math.floor(posAttr.count / 3);
+                }
+              }
+            }
+
+            const match = resolveMuscleMesh(safeName);
+            const materials = snapshotAndCloneMaterials(node, [0.42, 0.72]);
+
+            indexed.push({
+              system: 'muscle',
+              mesh: node,
+              meshName: safeName,
+              muscleId: match.muscleId,
+              category: match.category,
+              side: match.side,
+              partLabel: match.displayPartName,
+              materials,
+            });
+          });
+
+          activeRoot = root;
+          indexedRef.current = indexed;
+          sceneRegistry.muscleMeshes = indexed;
+          setLoadedScene(root);
+          setMusclesStats({
+            meshCount: meshNames.length,
+            triangleCount,
+            meshNames,
+            boundingSize: [
+              Number(rawSize.x.toFixed(3)),
+              Number(rawSize.y.toFixed(3)),
+              Number(rawSize.z.toFixed(3)),
+            ],
+            fileSizeBytes: probe.fileSizeBytes,
+          });
+          setMusclesLoadProgress(100);
+          setMusclesStatus('loaded');
+          invalidate();
+        },
+        (progressEvent) => {
+          if (disposed) return;
+          if (progressEvent.lengthComputable && progressEvent.total > 0) {
+            setMusclesLoadProgress((progressEvent.loaded / progressEvent.total) * 100);
+          } else if (probe.fileSizeBytes && probe.fileSizeBytes > 0) {
+            setMusclesLoadProgress((progressEvent.loaded / probe.fileSizeBytes) * 100);
+          }
+        },
+        (err) => {
+          if (disposed) return;
+          const message =
+            err instanceof Error
+              ? err.message
+              : 'Kas modeli çözümlenirken bir hata oluştu.';
+          setMusclesErrorMessage(`Kas modeli yüklenemedi: ${message}`);
+          setMusclesStatus('error');
+          invalidate();
+        },
+      );
+    };
+
+    void run();
+
+    return () => {
+      disposed = true;
+      abortController.abort();
+      indexedRef.current = [];
+      sceneRegistry.muscleMeshes = [];
+      if (activeRoot) {
+        disposeObject3D(activeRoot);
+        activeRoot = null;
+      }
+      if (dracoLoader) {
+        dracoLoader.dispose();
+        dracoLoader = null;
+      }
+    };
+  }, [
+    musclesEverEnabled,
+    invalidate,
+    setMusclesErrorMessage,
+    setMusclesLoadProgress,
+    setMusclesStats,
+    setMusclesStatus,
+  ]);
+
+  // 2) Kas görünürlüğü, fasya filtresi, gizleme, vurgulama, izolasyon, saydamlık ve 3D etiket
+  useEffect(() => {
+    const indexed = indexedRef.current;
+    if (!loadedScene || indexed.length === 0) {
+      setLabelAnchor(null);
+      return;
+    }
+
+    if (!effectiveVisible) {
+      setLabelAnchor(null);
+      invalidate();
+      return;
+    }
+
+    // Ortak grup matrisinin güncel olduğundan emin ol
+    groupRef.current?.updateWorldMatrix(true, true);
+
+    const hiddenSet = new Set(hiddenMeshNames);
+    const hasMuscleSelection =
+      selectedSystem === 'muscle' &&
+      Boolean(selectedMuscleId || selectedMeshName);
+    const isBoneIsolated = isIsolated && selectedSystem === 'bone';
+    const isMuscleIsolated = isIsolated && hasMuscleSelection;
+    const baseOpacity = musclesOpacity / 100;
+
+    const selectedBox = new THREE.Box3();
+    let selectedCount = 0;
+
+    for (const item of indexed) {
+      const isUserHidden = hiddenSet.has(item.meshName);
+      const isFasciaHidden = item.category === 'fascia' && !showFascia;
+
+      const isSelected =
+        hasMuscleSelection &&
+        (selectedMeshName
+          ? item.meshName === selectedMeshName
+          : Boolean(selectedMuscleId && item.muscleId === selectedMuscleId));
+
+      // Kemik izole edildiyse tüm kaslar gizlenir; kas izole edildiyse yalnızca seçili kas görünür kalır
+      const visible =
+        !isUserHidden &&
+        !isFasciaHidden &&
+        !isBoneIsolated &&
+        (!isMuscleIsolated || isSelected);
+
+      item.mesh.visible = visible;
+      if (!visible) continue;
+
+      if (isSelected) {
+        selectedBox.expandByObject(item.mesh);
+        selectedCount += 1;
+      }
+
+      for (const snap of item.materials) {
+        const std = snap.material as THREE.MeshStandardMaterial;
+
+        if (isSelected) {
+          applyMaterialTint(
+            snap,
+            MUSCLE_HIGHLIGHT_COLOR,
+            0.62,
+            MUSCLE_HIGHLIGHT_EMISSIVE,
+            0.52,
+          );
+        } else {
+          if (snap.color && 'color' in std && std.color instanceof THREE.Color) {
+            if (hasMuscleSelection) {
+              std.color.copy(snap.color).lerp(DIM_TINT, 0.36);
+            } else {
+              std.color.copy(snap.color);
+            }
+          }
+          if (
+            snap.emissive &&
+            'emissive' in std &&
+            std.emissive instanceof THREE.Color
+          ) {
+            std.emissive.copy(snap.emissive);
+            std.emissiveIntensity = snap.emissiveIntensity;
+          }
+
+          if (musclesOpacity < 100) {
+            snap.material.opacity = baseOpacity;
+            snap.material.transparent = true;
+            snap.material.depthWrite = baseOpacity > 0.85;
+          } else {
+            snap.material.opacity = snap.opacity;
+            snap.material.transparent = snap.transparent;
+            snap.material.depthWrite = snap.depthWrite;
+          }
+        }
+
+        snap.material.needsUpdate = true;
+      }
+    }
+
+    if (hasMuscleSelection && selectedCount > 0 && !selectedBox.isEmpty()) {
+      const center = new THREE.Vector3();
+      selectedBox.getCenter(center);
+
+      const muscle = selectedMuscleId ? MUSCLES_BY_ID[selectedMuscleId] : null;
+      const sideText = getSideShortTr(selectedSide);
+
+      const title = muscle
+        ? muscle.nameTr
+        : selectedPartLabel || selectedMeshName || 'Seçili Kas';
+      const subtitle =
+        selectedMeshName && selectedPartLabel
+          ? `${selectedPartLabel}${sideText ? ` · ${sideText}` : ''}`
+          : muscle
+            ? muscle.nameLa
+            : '';
+
+      setLabelAnchor({
+        position: [center.x, selectedBox.max.y + 0.04, center.z],
+        title,
+        subtitle,
+      });
+    } else {
+      setLabelAnchor(null);
+    }
+
+    invalidate();
+  }, [
+    loadedScene,
+    effectiveVisible,
+    modelTransform,
+    hiddenMeshNames,
+    showFascia,
+    musclesOpacity,
+    selectedSystem,
+    selectedMuscleId,
+    selectedMeshName,
+    selectedPartLabel,
+    selectedSide,
+    isIsolated,
+    invalidate,
+  ]);
+
+  // 3) Kas listeden seçildiğinde veya lazy-load yeni tamamlandığında kamerayı o kasa odakla
+  useEffect(() => {
+    if (
+      focusRequestSeq === 0 ||
+      !loadedScene ||
+      !effectiveVisible ||
+      selectedSystem !== 'muscle'
+    ) {
+      return;
+    }
+
+    groupRef.current?.updateWorldMatrix(true, true);
+    const hiddenSet = new Set(useViewerStore.getState().hiddenMeshNames);
+
+    const matchingMeshes = indexedRef.current.filter((item) => {
+      if (hiddenSet.has(item.meshName)) return false;
+      if (item.category === 'fascia' && !showFascia) return false;
+      if (selectedMeshName) return item.meshName === selectedMeshName;
+      if (selectedMuscleId) return item.muscleId === selectedMuscleId;
+      return false;
+    });
+
+    if (matchingMeshes.length === 0) return;
+
+    const box = new THREE.Box3();
+    for (const item of matchingMeshes) {
+      box.expandByObject(item.mesh);
+    }
+    if (box.isEmpty()) return;
+
+    const center = new THREE.Vector3();
+    const size = new THREE.Vector3();
+    box.getCenter(center);
+    box.getSize(size);
+
+    const maxSpan = Math.max(size.x, size.y, size.z);
+    focusOnBounds([center.x, center.y, center.z], Math.max(maxSpan * 0.58, 0.16));
+  }, [
+    focusRequestSeq,
+    loadedScene,
+    effectiveVisible,
+    selectedSystem,
+    selectedMuscleId,
+    selectedMeshName,
+    showFascia,
+    focusOnBounds,
+  ]);
+
+  if (!loadedScene) {
+    return null;
+  }
+
+  return (
+    <>
+      <group
+        ref={groupRef}
+        position={modelTransform.position}
+        scale={modelTransform.scale}
+        visible={effectiveVisible}
+        name="muscles_system_group"
+      >
+        <primitive object={loadedScene} />
+      </group>
+
+      {effectiveVisible && show3DLabel && labelAnchor && (
+        <Html
+          position={labelAnchor.position}
+          center
+          zIndexRange={[5, 0]}
+          style={{ pointerEvents: 'none' }}
+        >
+          <div className="pointer-events-none rounded-lg border border-sky-400/50 bg-slate-950/88 px-2.5 py-1 text-center whitespace-nowrap shadow-xl backdrop-blur-sm">
+            <p className="text-[11px] font-semibold leading-tight text-sky-100">
+              {labelAnchor.title}
+            </p>
+            {labelAnchor.subtitle && (
+              <p className="text-[10px] leading-tight italic text-sky-300/90">
+                {labelAnchor.subtitle}
+              </p>
+            )}
+          </div>
+        </Html>
+      )}
+    </>
+  );
+}
