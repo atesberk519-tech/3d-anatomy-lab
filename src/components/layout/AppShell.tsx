@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { getKeyPalpationLandmarks } from '../../data/landmarks';
+import { MUSCLES_BY_ID } from '../../data/muscles';
 import { useViewerStore } from '../../store/useViewerStore';
 import { useQuizStore } from '../../store/useQuizStore';
 import { TopBar } from './TopBar';
@@ -17,7 +18,6 @@ import { WebGLErrorBoundary } from '../viewer/WebGLErrorBoundary';
 import { AnatomyCanvas } from '../../scene/AnatomyCanvas';
 import { LoadingOverlay } from '../ui/LoadingOverlay';
 import { ViewerToolbar } from '../viewer/ViewerToolbar';
-import { SelectionBar } from '../viewer/SelectionBar';
 import { HiddenMeshesPill } from '../viewer/HiddenMeshesPill';
 import { BoneListPanel } from '../panels/BoneListPanel';
 import { BoneInfoPanel } from '../panels/BoneInfoPanel';
@@ -51,10 +51,19 @@ export function AppShell() {
   const selectedMeshName = useViewerStore((s) => s.selectedMeshName);
   const sheetState = useViewerStore((s) => s.sheetState);
   const showSkeleton = useViewerStore((s) => s.showSkeleton);
+  const showInsertions = useViewerStore((s) => s.showInsertions);
+  const showAllInsertions = useViewerStore((s) => s.showAllInsertions);
+  const focusedInsertionMuscleId = useViewerStore(
+    (s) => s.focusedInsertionMuscleId,
+  );
+  const selectedSystem = useViewerStore((s) => s.selectedSystem);
+  const showSelectedLandmarks = useViewerStore((s) => s.showSelectedLandmarks);
+  const selectedLandmarkId = useViewerStore((s) => s.selectedLandmarkId);
   const palpationMode = useViewerStore((s) => s.palpationMode);
   const landmarks = useViewerStore((s) => s.landmarks);
   const hiddenMeshNames = useViewerStore((s) => s.hiddenMeshNames);
   const togglePalpationMode = useViewerStore((s) => s.togglePalpationMode);
+  const setShowAllInsertions = useViewerStore((s) => s.setShowAllInsertions);
 
   const quizStage = useQuizStore((s) => s.stage);
   const quizMode = useQuizStore((s) => s.config.mode);
@@ -99,6 +108,11 @@ export function AppShell() {
     }
   };
 
+  const isLandmarkGuideStripActive =
+    hasSelection &&
+    selectedSystem === 'bone' &&
+    (Boolean(selectedLandmarkId) || showSelectedLandmarks);
+
   return (
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-slate-950 text-slate-100">
       <TopBar isListOpen={isListOpen} onToggleList={handleToggleList} />
@@ -137,15 +151,42 @@ export function AppShell() {
 
           <LoadingOverlay />
 
-          {/* Normal laboratuvar üst yığını: SelectionBar (>=1024px) + Palpasyon Modu + HiddenMeshesPill */}
+          {/* Normal laboratuvar üst yığını: Origo/Insertio Renk Rehberi + Palpasyon Modu + HiddenMeshesPill */}
           {!isQuizActive && (
-            <div className="pointer-events-none absolute top-2.5 right-2.5 left-2.5 z-10 flex flex-col items-center gap-1.5 sm:top-3.5 sm:right-4 sm:left-4">
-              {isWideSidePanel && <SelectionBar />}
+            <div className="pointer-events-none absolute top-2.5 right-2.5 left-2.5 z-10 flex flex-col items-center gap-1.5 sm:top-3 sm:right-4 sm:left-4">
+              {showInsertions && (
+                <div className="pointer-events-auto inline-flex max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-full border border-white/10 bg-slate-950/80 px-3 py-1 text-[11px] text-slate-200 shadow-xl backdrop-blur-md">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-red-500" />
+                    <span>Origo (Başlangıç)</span>
+                  </span>
+                  <span className="text-slate-600">|</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-blue-500" />
+                    <span>Insertio (Sonlanma)</span>
+                  </span>
+                  {!showAllInsertions &&
+                    (focusedInsertionMuscleId ||
+                      (selectedSystem === 'muscle' && selectedMuscleId)) && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllInsertions(true)}
+                        className="rounded-full border border-white/15 bg-slate-800/90 px-2 py-0.5 text-[10px] font-medium text-sky-200 hover:bg-slate-700"
+                      >
+                        {MUSCLES_BY_ID[
+                          focusedInsertionMuscleId || selectedMuscleId || ''
+                        ]?.nameTr ?? 'Seçili Kas'}{' '}
+                        · Tümü
+                      </button>
+                    )}
+                </div>
+              )}
+
               {showSkeleton && palpationMode && (
-                <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-amber-500/45 bg-slate-950/92 px-3 py-1.5 text-xs text-amber-100 shadow-xl backdrop-blur-md">
-                  <MapPin className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-white/12 bg-slate-950/80 px-3 py-1 text-[11px] text-sky-100 shadow-xl backdrop-blur-md">
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-sky-400" />
                   <span>
-                    FTR Palpasyon Modu (
+                    FTR Palpasyon (
                     {getKeyPalpationLandmarks(landmarks, hiddenMeshNames).length}{' '}
                     nokta)
                   </span>
@@ -153,7 +194,7 @@ export function AppShell() {
                     type="button"
                     onClick={togglePalpationMode}
                     aria-label="FTR Palpasyon Modunu kapat"
-                    className="inline-flex h-6 items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 text-[11px] font-medium text-amber-200 hover:bg-amber-500/30"
+                    className="inline-flex h-5 items-center gap-1 rounded-full border border-sky-400/40 bg-sky-500/20 px-2 text-[10px] font-medium text-sky-100 hover:bg-sky-500/35"
                   >
                     <X className="h-3 w-3" />
                     <span>Kapat</span>
@@ -247,7 +288,13 @@ export function AppShell() {
             hasSelection &&
             sheetState === 'minimized' &&
             !mobileCameraOpen && (
-              <div className="pointer-events-none absolute right-3 bottom-[calc(4.9rem+env(safe-area-inset-bottom))] z-20">
+              <div
+                className={`pointer-events-none absolute right-3 z-20 ${
+                  isLandmarkGuideStripActive
+                    ? 'bottom-[calc(7.1rem+env(safe-area-inset-bottom))]'
+                    : 'bottom-[calc(4.9rem+env(safe-area-inset-bottom))]'
+                }`}
+              >
                 <button
                   type="button"
                   onClick={() => setMobileCameraOpen(true)}
@@ -267,6 +314,7 @@ export function AppShell() {
             mobileCameraOpen && (
               <ViewerToolbar
                 dockedAboveStrip
+                tallStrip={isLandmarkGuideStripActive}
                 onCloseDocked={() => setMobileCameraOpen(false)}
               />
             )}

@@ -1,11 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
-  ChevronDown,
   ChevronRight,
-  ChevronUp,
-  Layers,
   Search,
   Star,
   X,
@@ -24,7 +21,6 @@ import {
 } from '../../data/muscles';
 import { useViewerStore } from '../../store/useViewerStore';
 import { useProgressStore } from '../../store/useProgressStore';
-import { LayersControlPanel } from '../viewer/LayersControlPanel';
 import type {
   BoneProgressFilter,
   BoneRegion,
@@ -67,18 +63,12 @@ export function BoneListPanel({
   );
   const selectMuscleFromList = useViewerStore((s) => s.selectMuscleFromList);
 
-  // Katman özet göstergesi
-  const showMuscles = useViewerStore((s) => s.showMuscles);
-  const showSkeleton = useViewerStore((s) => s.showSkeleton);
-
   // İlerleme verileri
   const studiedBoneIds = useProgressStore((s) => s.studiedBoneIds);
   const starredBoneIds = useProgressStore((s) => s.starredBoneIds);
   const wrongBoneIds = useProgressStore((s) => s.wrongBoneIds);
   const studiedMuscleIds = useProgressStore((s) => s.studiedMuscleIds);
   const starredMuscleIds = useProgressStore((s) => s.starredMuscleIds);
-
-  const [layersOpen, setLayersOpen] = useState(false);
 
   const studiedBoneSet = useMemo(() => new Set(studiedBoneIds), [studiedBoneIds]);
   const starredBoneSet = useMemo(() => new Set(starredBoneIds), [starredBoneIds]);
@@ -196,20 +186,13 @@ export function BoneListPanel({
     },
   ];
 
-  const activeLayerBadge =
-    showSkeleton && showMuscles
-      ? 'İskelet + Kas'
-      : showMuscles
-        ? 'Sadece Kas'
-        : 'İskelet';
-
   return (
     <aside
-      aria-label="Anatomi yapıları ve katman yönetimi"
-      className="flex h-full w-full flex-col bg-slate-950/98 text-slate-100"
+      aria-label="Anatomi yapıları listesi"
+      className="flex h-full w-full flex-col bg-slate-950/95 text-slate-100"
     >
-      {/* Üst bölüm: Kemikler / Kaslar sekmeleri + Katmanlar aç/kapa + Arama + Filtreler */}
-      <div className="shrink-0 border-b border-slate-800/90 p-3">
+      {/* Üst bölüm: Kemikler / Kaslar sekmeleri + Arama + Filtreler */}
+      <div className="shrink-0 border-b border-white/10 p-3">
         <div className="flex items-center justify-between gap-2">
           {/* Sistem Sekme Seçici */}
           <div
@@ -254,39 +237,6 @@ export function BoneListPanel({
             >
               <X className="h-4 w-4" />
             </button>
-          )}
-        </div>
-
-        {/* Katmanlar açılır kontrolü */}
-        <div className="mt-2">
-          <button
-            type="button"
-            onClick={() => setLayersOpen((v) => !v)}
-            aria-expanded={layersOpen}
-            className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-xl border px-3 text-xs font-medium transition-colors ${
-              layersOpen
-                ? 'border-sky-500/45 bg-sky-500/10 text-sky-100'
-                : 'border-slate-800 bg-slate-900/75 text-slate-200 hover:bg-slate-900'
-            }`}
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <Layers className="h-3.5 w-3.5 text-sky-400" />
-              <span>Katmanlar</span>
-              <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
-                {activeLayerBadge}
-              </span>
-            </span>
-            {layersOpen ? (
-              <ChevronUp className="h-4 w-4 text-slate-400" />
-            ) : (
-              <ChevronDown className="h-4 w-4 text-slate-400" />
-            )}
-          </button>
-
-          {layersOpen && (
-            <div className="mt-2 rounded-xl border border-slate-800 bg-slate-900/60 p-2.5">
-              <LayersControlPanel compact />
-            </div>
           )}
         </div>
 

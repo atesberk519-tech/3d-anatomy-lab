@@ -233,7 +233,31 @@ export type MuscleLayerDepth = 'superficial' | 'deep';
 
 export type MuscleMeshCategory = 'muscle' | 'tendon' | 'fascia';
 
-export type LayerPreset = 'skeleton_only' | 'skeleton_and_muscles' | 'muscles_only';
+export type LayerPreset =
+  | 'skeleton_only'
+  | 'skeleton_and_muscles'
+  | 'insertions_view'
+  | 'muscles_only';
+
+export type InsertionAttachmentType = 'origin' | 'insertion' | 'unknown';
+
+export interface InsertionMeshMatchResult {
+  matched: boolean;
+  muscleId: string | null;
+  attachmentType: InsertionAttachmentType;
+  side: AnatomicalSide;
+  displayMuscleName: string;
+  rawMeshName: string;
+}
+
+export interface InsertionMappingSummary {
+  totalMeshes: number;
+  originCount: number;
+  insertionCount: number;
+  unknownCount: number;
+  matchedCoreCount: number;
+  uniqueCoreMusclesCovered: number;
+}
 
 export type AnatomyListTab = 'bones' | 'muscles';
 

@@ -7,123 +7,159 @@ import type {
 
 const LANDMARKS_URL = '/models/landmarks.json';
 
+/** 3D uzayda (ham glTF metre cinsinden) 1.2 cm'den yakın noktaların üst üste binmesini önler */
+export const LANDMARK_MIN_SEPARATION_M = 0.012;
+
 /**
  * Doğrulanmış temel FTR palpasyon ve klinik anatomi çıkıntı sözlüğü.
  * Tüm anahtarlar `public/models/landmarks.json` içindeki birebir `nameEn`
- * (küçük harf normalize) değerlerine karşılık gelir.
- * Sözlükte olmayan yüzlerce Z-Anatomy çıkıntısı için uydurma Türkçe çeviri
- * yapılmaz; orijinal `nameEn` değeri dürüstçe gösterilir.
+ * (küçük harf normalize) değerleriyle doğrulanmıştır.
  */
 export const KEY_PALPATION_DICTIONARY: Record<string, LandmarkDictionaryEntry> = {
-  // Omuz Kuşağı (Scapula)
+  // Omuz Kuşağı (Scapula & Clavicula)
   acromion: {
     nameLa: 'Acromion',
-    nameTr: 'Akromion',
+    nameTr: 'Akromiyon',
     isKeyPalpation: true,
     clinicalNote:
-      'Omuzun en dış-üst kemik çıkıntısıdır; m. deltoideus üst sınırı ve subakromiyal aralık palpasyonunda temel referanstır.',
+      'Omuzun en dış-üst tepe noktasıdır; cilt altından doğrudan hissedilir ve gonyometrik omuz ölçümü referansıdır.',
   },
   'spine of scapula': {
     nameLa: 'Spina scapulae',
     nameTr: 'Skapula Dikeni',
     isKeyPalpation: true,
     clinicalNote:
-      'Skapula arka yüzünde kolayca palpe edilir; medial kökü T3 spinöz çıkıntı hizasına denk gelir.',
+      'Skapula arka yüzünde enine uzanır; medial kökü yaklaşık T3 spinöz çıkıntı hizasına denk gelir.',
   },
   'coracoid process': {
     nameLa: 'Processus coracoideus',
     nameTr: 'Korakoid Çıkıntı',
     isKeyPalpation: true,
     clinicalNote:
-      'Deltopektoral oluk içinde klavikula dış 1/3’ünün hemen altında derin palpasyonla hissedilir; m. pectoralis minor tutunma noktasıdır.',
+      'Klavikula dış 1/3’ünün hemen altında deltopektoral olukta derin palpasyonla hissedilir; m. pectoralis minor tutunur.',
   },
   'inferior angle of scapula': {
     nameLa: 'Angulus inferior scapulae',
     nameTr: 'Skapula Alt Açısı',
     isKeyPalpation: true,
     clinicalNote:
-      'Anatomik pozisyonda yaklaşık T7 hizasındadır; kol elevasyonunda skapulohumeral ritim ve kanatlaşma değerlendirmesinde izlenir.',
+      'Anatomik pozisyonda yaklaşık T7 hizasındadır; kol elevasyonunda skapulohumeral ritim takibinde izlenir.',
   },
   'medial border of scapula': {
     nameLa: 'Margo medialis scapulae',
-    nameTr: 'Skapula İç (Vertebral) Kenarı',
+    nameTr: 'Skapula İç Kenarı',
     isKeyPalpation: true,
     clinicalNote:
-      'Omurgaya paralel uzanır; skapular diskinezi ve m. serratus anterior / rhomboid dengesizliği muayenesinde belirleyicidir.',
+      'Omurgaya paralel seyreder; kanat skapula ve skapular diskinezi muayenesinin ana referans kenarıdır.',
+  },
+  'sternal articular surface': {
+    nameLa: 'Facies articularis sternalis',
+    nameTr: 'Klavikula Sternal Ucu',
+    isKeyPalpation: true,
+    clinicalNote:
+      'Sternoklaviküler eklemde juguler çentiğin hemen yanında palpe edilir; omuz elevasyonunda hareketi hissedilir.',
   },
 
   // Humerus
   'greater tubercle': {
     nameLa: 'Tuberculum majus',
-    nameTr: 'Büyük Tüberkül (Humerus)',
+    nameTr: 'Büyük Tüberkül',
     isKeyPalpation: true,
     clinicalNote:
-      'Akromionun hemen lateral-altında yer alır; m. supraspinatus, infraspinatus ve teres minor tendonlarının tutunma bölgesidir.',
+      'Akromiyonun hemen lateral-altında yer alır; m. supraspinatus, infraspinatus ve teres minor tendonları tutunur.',
   },
   'lesser tubercle': {
     nameLa: 'Tuberculum minus',
-    nameTr: 'Küçük Tüberkül (Humerus)',
+    nameTr: 'Küçük Tüberkül',
     isKeyPalpation: true,
     clinicalNote:
-      'Omuz ön yüzünde m. subscapularis tutunma noktasıdır; omuz iç-dış rotasyonu sırasında parmak altında hareketi hissedilir.',
+      'Omuz ön yüzünde m. subscapularis tutunma noktasıdır; kol iç-dış rotasyonunda parmak altında hareket eder.',
   },
   'deltoid tuberosity': {
     nameLa: 'Tuberositas deltoidea',
     nameTr: 'Deltoid Tüberositası',
     isKeyPalpation: true,
     clinicalNote:
-      'Humerus gövdesinin orta-lateral yüzünde m. deltoideus’un yapıştığı V biçimli pürüzlü alandır.',
+      'Humerus gövdesi orta-lateral yüzünde m. deltoideus’un yapıştığı pürüzlü kemik kabartısıdır.',
   },
   'lateral epicondyle of humerus': {
     nameLa: 'Epicondylus lateralis humeri',
     nameTr: 'Humerus Dış Epikondili',
     isKeyPalpation: true,
     clinicalNote:
-      'El bileği ekstansörlerinin ortak başlangıç noktasıdır; lateral epikondilit (tenisçi dirseği) palpasyonunda tipik hassasiyet gösterir.',
+      'El bileği ekstansörlerinin ortak kökenidir; lateral epikondilit (tenisçi dirseği) palpasyonunda tipik hassasiyet gösterir.',
   },
   'medial epicondyle of humerus': {
     nameLa: 'Epicondylus medialis humeri',
     nameTr: 'Humerus İç Epikondili',
     isKeyPalpation: true,
     clinicalNote:
-      'Önkol fleksörlerinin ortak kökenidir; hemen arkasındaki oluktan n. ulnaris yüzeyel geçer (golfçü dirseği ve kübital tünel referansı).',
+      'Önkol fleksörlerinin kökenidir; hemen arkasındaki oluktan n. ulnaris yüzeyel geçer (golfçü dirseği noktası).',
   },
   'olecranon fossa': {
     nameLa: 'Fossa olecrani',
     nameTr: 'Olekranon Çukuru',
     isKeyPalpation: true,
     clinicalNote:
-      'Dirsek tam ekstansiyonda iken ulnanın olekranon çıkıntısını içine alan arka çukurdur; dirsek ekstansiyon kısıtlılıklarında önemlidir.',
+      'Dirsek tam ekstansiyondayken olekranon çıkıntısını içine alan arka çukurdur.',
   },
 
-  // Önkol (Ulna & Radius)
+  // Ulna & Radius
   olecranon: {
     nameLa: 'Olecranon',
-    nameTr: 'Olekranon (Dirsek Çıkıntısı)',
+    nameTr: 'Olekranon',
     isKeyPalpation: true,
     clinicalNote:
-      'Dirsek arkasında yüzeyel palpe edilir ve m. triceps brachii tutunma noktasıdır; dirsek 90° fleksiyonda iki epikondil ile eşkenar üçgen oluşturur.',
+      'Dirsek arkasında yüzeyel palpe edilir; m. triceps brachii tutunur ve 90° fleksiyonda iki epikondille eşkenar üçgen oluşturur.',
   },
-  'head of radius': {
-    nameLa: 'Caput radii',
-    nameTr: 'Radius Başı',
+  'coronoid process of ulna': {
+    nameLa: 'Processus coronoideus ulnae',
+    nameTr: 'Ulna Koronoid Çıkıntısı',
     isKeyPalpation: true,
     clinicalNote:
-      'Lateral epikondilin yaklaşık 2 cm distalinde, önkol pronasyon-supinasyon yaptırılırken parmak altında dönen yapı olarak palpe edilir.',
+      'Dirsek ön eklem stabilitesinin temel kemik desteğidir; hemen altına m. brachialis tutunur.',
   },
-  'radial styloid process': {
-    nameLa: 'Processus styloideus radii',
-    nameTr: 'Radius Stiloid Çıkıntısı',
+  'head of ulna': {
+    nameLa: 'Caput ulnae',
+    nameTr: 'Ulna Başı',
     isKeyPalpation: true,
     clinicalNote:
-      'El bileğinin başparmak tarafında en belirgin kemik uçtur; anatomik enfiye çukurunun proksimal sınırını oluşturur ve ulnar stiloidden daha distaldedir.',
+      'El bileği arka-iç yüzünde yuvarlak çıkıntı olarak kolayca palpe edilir; distal radioulnar eklem referansıdır.',
   },
   'ulnar styloid process': {
     nameLa: 'Processus styloideus ulnae',
     nameTr: 'Ulna Stiloid Çıkıntısı',
     isKeyPalpation: true,
     clinicalNote:
-      'El bileği ulnar (serçe parmak) tarafında arka-iç yüzde palpe edilir; TFCC ve distal radioulnar eklem muayenesinde referanstır.',
+      'El bileği serçe parmak tarafında arka-iç yüzde palpe edilir; TFCC ve ulnar bilek ağrısı muayenesinde referanstır.',
+  },
+  'head of radius': {
+    nameLa: 'Caput radii',
+    nameTr: 'Radius Başı',
+    isKeyPalpation: true,
+    clinicalNote:
+      'Lateral epikondilin ~2 cm distalinde, önkol pronasyon-supinasyon yaparken parmak altında dönen yapı olarak hissedilir.',
+  },
+  'radial tuberosity': {
+    nameLa: 'Tuberositas radii',
+    nameTr: 'Radial Tüberositas',
+    isKeyPalpation: true,
+    clinicalNote:
+      'Radius boynunun distal-medialinde yer alan, m. biceps brachii tendonunun ana tutunma çıkıntısıdır.',
+  },
+  'dorsal radial tubercle': {
+    nameLa: 'Tuberculum dorsale (Lister)',
+    nameTr: 'Lister Tüberkülü',
+    isKeyPalpation: true,
+    clinicalNote:
+      'Distal radius sırtında palpe edilen çıkıntıdır; m. extensor pollicis longus tendonu hemen ulnarından döner.',
+  },
+  'radial styloid process': {
+    nameLa: 'Processus styloideus radii',
+    nameTr: 'Radius Stiloid Çıkıntısı',
+    isKeyPalpation: true,
+    clinicalNote:
+      'El bileği başparmak tarafında anatomik enfiye çukurunun proksimal sınırını oluşturan belirgin kemik uçtur.',
   },
 
   // Pelvis (Os coxae)
@@ -132,7 +168,7 @@ export const KEY_PALPATION_DICTIONARY: Record<string, LandmarkDictionaryEntry> =
     nameTr: 'SIAS (Ön Üst İliak Diken)',
     isKeyPalpation: true,
     clinicalNote:
-      'Pelvik tilt, bacak boyu ölçümü (SIAS–medial malleol) ve Q açısı değerlendirmesinde en temel palpasyon referansıdır.',
+      'Pelvik tilt, bacak boyu ölçümü (SIAS–medial malleol) ve Q açısı değerlendirmesinde en temel palpasyon noktasıdır.',
   },
   'anterior inferior iliac spine': {
     nameLa: 'Spina iliaca anterior inferior (SIAI)',
@@ -146,28 +182,28 @@ export const KEY_PALPATION_DICTIONARY: Record<string, LandmarkDictionaryEntry> =
     nameTr: 'SIPS (Arka Üst İliak Diken)',
     isKeyPalpation: true,
     clinicalNote:
-      'Bel altındaki Venüs gamzeleri hizasında (S2 seviyesi) palpe edilir; sakroiliak eklem testleri ve pelvik simetri ölçümünde kullanılır.',
+      'Bel altındaki gamzeler hizasında (S2 seviyesi) palpe edilir; sakroiliak eklem testlerinde ana referanstır.',
   },
   'iliac crest': {
     nameLa: 'Crista iliaca',
     nameTr: 'İliak Krista',
     isKeyPalpation: true,
     clinicalNote:
-      'Bel yanlarında elle kolayca hissedilen üst kenardır; en yüksek noktası yaklaşık L4–L5 intervertebral aralığa karşılık gelir.',
+      'Bel yanlarında elle kolayca hissedilen üst kenardır; en yüksek noktası yaklaşık L4–L5 aralığı hizasındadır.',
   },
   'ischial tuberosity': {
     nameLa: 'Tuber ischiadicum',
-    nameTr: 'İskiyadik Tüberositas (Oturma Çıkıntısı)',
+    nameTr: 'İskiyadik Tüberositas',
     isKeyPalpation: true,
     clinicalNote:
-      'Otururken ağırlığı taşıyan kemik çıkıntı ve hamstring kaslarının proksimal tutunma noktasıdır (proksimal hamstring tendinopatisi muayenesi).',
+      'Oturma ağırlığını taşıyan kemik çıkıntı ve hamstring kaslarının proksimal başlangıç noktasıdır.',
   },
   'pubic tubercle': {
     nameLa: 'Tuberculum pubicum',
     nameTr: 'Pubik Tüberkül',
     isKeyPalpation: true,
     clinicalNote:
-      'Symphysis pubica’nın hemen lateralinde, lig. inguinale’nin medial tutunma noktasıdır; kasık ağrısı ve osteitis pubis değerlendirmesinde referanstır.',
+      'Symphysis pubica’nın hemen yanında lig. inguinale medial tutunma ve kasık ağrısı palpasyon noktasıdır.',
   },
 
   // Femur
@@ -176,125 +212,219 @@ export const KEY_PALPATION_DICTIONARY: Record<string, LandmarkDictionaryEntry> =
     nameTr: 'Büyük Trokanter',
     isKeyPalpation: true,
     clinicalNote:
-      'Kalça dış yanında kolayca palpe edilir; kalça abduktörleri tutunur, büyük trokanterik ağrı sendromu ve gonyometrik kalça ölçümünde eksen noktasıdır.',
+      'Kalça dış yanında doğrudan palpe edilir; kalça abduktörleri tutunur ve gonyometrik kalça ölçümü eksenidir.',
   },
   'lesser trochanter': {
     nameLa: 'Trochanter minor',
     nameTr: 'Küçük Trokanter',
     isKeyPalpation: true,
     clinicalNote:
-      'Femur proksimal posteromedialinde derinde yer alır; ana kalça fleksörü olan m. iliopsoas’ın tutunma noktasıdır.',
+      'Femur proksimal arka-iç yüzünde derinde bulunur; ana kalça fleksörü m. iliopsoas buraya tutunur.',
   },
   'head of femur': {
     nameLa: 'Caput femoris',
     nameTr: 'Femur Başı',
     isKeyPalpation: true,
     clinicalNote:
-      'Acetabulum içinde kalça eklemini oluşturan küresel eklem başıdır; lig. inguinale orta noktasının hemen altında derinde projekte olur.',
+      'Acetabulum içinde kalça eklemini oluşturan küresel eklem başıdır; lig. inguinale orta noktasının hemen altında derindedir.',
   },
   'neck of femur': {
     nameLa: 'Collum femoris',
     nameTr: 'Femur Boynu',
     isKeyPalpation: true,
     clinicalNote:
-      'Caput femoris’i gövdeye bağlar; inklinasyon (koksa vara/valga) ve anteversiyon açıları yürüyüş biyomekaniğini doğrudan belirler.',
+      'Femur başını gövdeye bağlar; koksa vara/valga ve anteversiyon açıları yürüyüş biyomekaniğini belirler.',
   },
   'lateral epicondyle of femur': {
     nameLa: 'Epicondylus lateralis femoris',
     nameTr: 'Femur Dış Epikondili',
     isKeyPalpation: true,
     clinicalNote:
-      'Diz dış yanında lig. collaterale fibulare tutunma noktası ve iliotibial bant sürtünme sendromu palpasyon bölgesidir.',
+      'Diz dış yanında lig. collaterale fibulare tutunma noktası ve iliotibial bant sürtünme sendromu bölgesidir.',
   },
   'medial epicondyle of femur': {
     nameLa: 'Epicondylus medialis femoris',
     nameTr: 'Femur İç Epikondili',
     isKeyPalpation: true,
     clinicalNote:
-      'Diz iç yanında lig. collaterale tibiale’nin üst tutunma noktasıdır; hemen üstünde tuberculum adductorium bulunur.',
+      'Diz iç yanında lig. collaterale tibiale’nin üst tutunma noktası olarak palpe edilir.',
   },
 
-  // Bacak ve Ayak
+  // Tibia, Fibula ve Ayak
   'tibial tuberosity': {
     nameLa: 'Tuberositas tibiae',
     nameTr: 'Tibial Tüberositas',
     isKeyPalpation: true,
     clinicalNote:
-      'Diz kapağının hemen altında lig. patellae’nin yapıştığı belirgin çıkıntıdır; Q açısı alt referansı ve Osgood-Schlatter hassasiyet noktasıdır.',
+      'Diz kapağının hemen altında lig. patellae tutunma çıkıntısıdır; Q açısı alt referansı ve Osgood-Schlatter noktasıdır.',
+  },
+  'tubercle of iliotibial tract': {
+    nameLa: 'Tuberculum tractus iliotibialis (Gerdy)',
+    nameTr: 'Gerdy Tüberkülü',
+    isKeyPalpation: true,
+    clinicalNote:
+      'Tibial tüberositasın dış-üstünde palpe edilir; tractus iliotibialis’in distal tutunma noktasıdır.',
+  },
+  'medial condyle of tibia': {
+    nameLa: 'Condylus medialis tibiae',
+    nameTr: 'Tibia İç Kondili',
+    isKeyPalpation: true,
+    clinicalNote:
+      'Diz iç eklem çizgisinin hemen altında palpe edilir; medial menisküs ve pes anserinus komşuluğundadır.',
+  },
+  'lateral condyle of tibia': {
+    nameLa: 'Condylus lateralis tibiae',
+    nameTr: 'Tibia Dış Kondili',
+    isKeyPalpation: true,
+    clinicalNote:
+      'Diz dış eklem çizgisinin hemen altında yer alır; fibula başı ile proksimal tibiofibular eklem yapar.',
   },
   'medial malleolus': {
     nameLa: 'Malleolus medialis',
-    nameTr: 'İç Malleol (Medial Malleol)',
+    nameTr: 'İç Malleol',
     isKeyPalpation: true,
     clinicalNote:
-      'Ayak bileği iç yanındaki tibia çıkıntısıdır; deltoid bağ tutunur ve bacak boyu ölçümünde distal referans noktasıdır.',
-  },
-  'lateral malleolus': {
-    nameLa: 'Malleolus lateralis',
-    nameTr: 'Dış Malleol (Lateral Malleol)',
-    isKeyPalpation: true,
-    clinicalNote:
-      'Fibulanın distal ucudur; medial malleolden daha distale ve posteriora uzanır, lateral ayak bileği burkulmalarında (ATFL/CFL) temel referanstır.',
+      'Ayak bileği iç yanındaki belirgin tibia çıkıntısıdır; bacak boyu ölçümünün distal referans noktasıdır.',
   },
   'head of fibula': {
     nameLa: 'Caput fibulae',
     nameTr: 'Fibula Başı',
     isKeyPalpation: true,
     clinicalNote:
-      'Diz dış-alt yanında palpe edilir; hemen altındaki collum fibulae’den n. fibularis communis yüzeyel geçer (düşük ayak risk bölgesi).',
+      'Diz dış-alt yanında palpe edilir; hemen altındaki boyundan n. fibularis communis yüzeyel geçer.',
+  },
+  'lateral malleolus': {
+    nameLa: 'Malleolus lateralis',
+    nameTr: 'Dış Malleol',
+    isKeyPalpation: true,
+    clinicalNote:
+      'Fibulanın distal ucudur; medial malleolden daha aşağı ve arkaya uzanır, ayak bileği burkulmalarında temel referanstır.',
   },
   'calcaneal tubercle': {
     nameLa: 'Tuber calcanei',
-    nameTr: 'Kalkaneal Tüberkül (Topuk Çıkıntısı)',
+    nameTr: 'Kalkaneal Tüberkül',
     isKeyPalpation: true,
     clinicalNote:
-      'Topuğun arka-alt destek noktasıdır; Aşil tendonu arka yüze, plantar fasya alt yüze tutunur (plantar fasiit ve Aşil tendinopatisi muayenesi).',
+      'Topuğun arka-alt destek çıkıntısıdır; Aşil tendonu ve plantar fasya tutunma bölgesidir.',
   },
   'sustentaculum tali': {
     nameLa: 'Sustentaculum tali',
     nameTr: 'Sustentaculum Tali',
     isKeyPalpation: true,
     clinicalNote:
-      'Medial malleolun yaklaşık bir parmak altında palpe edilen medial kalkaneus rafıdır; subtalar nötral pozisyon ve pes planus değerlendirmesinde önemlidir.',
+      'İç malleolun ~1 parmak altında palpe edilir; subtalar nötral pozisyon ve düz tabanlık değerlendirmesinde önemlidir.',
   },
-
-  // Göğüs, Kafa ve Omurga
-  'sternal angle': {
-    nameLa: 'Angulus sterni (Louis Açısı)',
-    nameTr: 'Sternal Açı (Louis Açısı)',
+  'trochlea of talus': {
+    nameLa: 'Trochlea tali',
+    nameTr: 'Talus Trokleası',
     isKeyPalpation: true,
     clinicalNote:
-      'Manubrium ve corpus sterni birleşimindeki belirgin sırt olup tam 2. kaburga hizasındadır; kaburga sayımında ana klinik kılavuzdur.',
+      'Ayak bileği (talokrural) eklem makarasını oluşturur; plantar fleksiyonda ön eklem aralığında hissedilir.',
+  },
+  'tarsal sinus': {
+    nameLa: 'Sinus tarsi',
+    nameTr: 'Sinus Tarsi',
+    isKeyPalpation: true,
+    clinicalNote:
+      'Dış malleolun ön-altındaki çukurluktur; ayak bileği inversiyon burkulmalarında hassasiyet gösteren ana alandır.',
+  },
+
+  // Göğüs, Kafa, Omurga ve Sakrum
+  'sternal angle': {
+    nameLa: 'Angulus sterni (Louis Açısı)',
+    nameTr: 'Sternal Açı (Louis)',
+    isKeyPalpation: true,
+    clinicalNote:
+      'Manubrium ve gövde birleşimindeki belirgin enine sırttır; tam 2. kaburga hizasını gösterir.',
+  },
+  'manubrium of sternum': {
+    nameLa: 'Manubrium sterni',
+    nameTr: 'Sternum Manubriumu',
+    isKeyPalpation: true,
+    clinicalNote:
+      'Sternumun en üst geniş parçasıdır; üst kenarındaki juguler çentik kolayca palpe edilir.',
+  },
+  'costal groove': {
+    nameLa: 'Sulcus costae',
+    nameTr: 'Kosta Oluğu',
+    isKeyPalpation: true,
+    clinicalNote:
+      'Kaburganın alt-iç kenarında interkostal damar ve sinir paketinin seyrettiği oluktur.',
   },
   'external occipital protuberance': {
-    nameLa: 'Protuberantia occipitalis externa (Inion)',
+    nameLa: 'Protuberantia occipitalis externa',
     nameTr: 'Dış Oksipital Çıkıntı (İnion)',
     isKeyPalpation: true,
     clinicalNote:
-      'Kafatasının arka orta hattındaki belirgin kemik çıkıntıdır; lig. nuchae ve üst trapezius tutunma referansıdır.',
+      'Kafatasının arka orta hattındaki belirgin kemik kabartıdır; üst trapezius ve lig. nuchae tutunma referansıdır.',
   },
   'mastoid process': {
     nameLa: 'Processus mastoideus',
     nameTr: 'Mastoid Çıkıntı',
     isKeyPalpation: true,
     clinicalNote:
-      'Kulak memesinin hemen arkasında palpe edilir; m. sternocleidomastoideus tutunması ve kraniyoservikal postür değerlendirmesi için ana noktadır.',
+      'Kulak memesinin hemen arkasında palpe edilir; m. sternocleidomastoideus tutunma noktasıdır.',
+  },
+  'mental tubercle': {
+    nameLa: 'Tuberculum mentale',
+    nameTr: 'Mental Tüberkül',
+    isKeyPalpation: true,
+    clinicalNote:
+      'Alt çene ucunun ön-alt yan kabartısıdır; mandibula simetrisi ve çene hattı palpasyonunda referanstır.',
+  },
+  'dens axis': {
+    nameLa: 'Dens axis',
+    nameTr: 'Dens Axis (C2)',
+    isKeyPalpation: true,
+    clinicalNote:
+      'Axis (C2) gövdesinden yukarı uzanan ve başın rotasyon hareketinin yarısını sağlayan eksen çıkıntısıdır.',
+  },
+  'foramen transversarium': {
+    nameLa: 'Foramen transversarium',
+    nameTr: 'Transvers Foramen',
+    isKeyPalpation: true,
+    clinicalNote:
+      'Servikal omurlara özgüdür; C1–C6 içinden a. vertebralis geçer (servikal manipülasyon güvenliği açısından kritiktir).',
   },
   'spinous process': {
     nameLa: 'Processus spinosus',
     nameTr: 'Spinöz Çıkıntı',
     isKeyPalpation: true,
     clinicalNote:
-      'Omurga arka orta hattında palpe edilen dikensi çıkıntıdır; segmental omurga mobilitesi ve postür hizalama muayenesinde kullanılır.',
+      'Omurga arka orta hattında palpe edilen çıkıntıdır; segmental omurga mobilitesi ve postür muayenesinde kullanılır.',
+  },
+  promontory: {
+    nameLa: 'Promontorium',
+    nameTr: 'Sakral Promontoryum',
+    isKeyPalpation: true,
+    clinicalNote:
+      'S1 omur gövdesinin öne taşan üst kenarıdır; lumbosakral bileşke (L5–S1) yük aktarım noktasıdır.',
+  },
+  'median sacral crest': {
+    nameLa: 'Crista sacralis mediana',
+    nameTr: 'Mediyan Sakral Krista',
+    isKeyPalpation: true,
+    clinicalNote:
+      'Sakrum arka orta hattında kaynaşmış spinöz çıkıntıların oluşturduğu yüzeyel palpasyon hattıdır.',
+  },
+  'auricular surface of sacrum': {
+    nameLa: 'Facies auricularis sacri',
+    nameTr: 'Sakrum Eklem Yüzü',
+    isKeyPalpation: true,
+    clinicalNote:
+      'Sakrumun ilium ile sakroiliak eklem yaptığı kulak kepçesi biçimli yan eklem yüzüdür.',
+  },
+  'sacral hiatus': {
+    nameLa: 'Hiatus sacralis',
+    nameTr: 'Sakral Hiatus',
+    isKeyPalpation: true,
+    clinicalNote:
+      'Sakrum alt arka ucundaki açıklıktır; gluteal yarık üst ucunda iki sakral boynuz arasında hissedilir.',
   },
 };
 
 let cachedLandmarksPromise: Promise<AnatomicalLandmark[]> | null = null;
 
-/**
- * `/models/landmarks.json` dosyasını bir kez güvenli biçimde yükler.
- * Dosya yoksa veya SPA HTML fallback dönerse çökmeden boş liste döndürür.
- */
 export function loadLandmarksOnce(): Promise<AnatomicalLandmark[]> {
   if (cachedLandmarksPromise) {
     return cachedLandmarksPromise;
@@ -330,7 +460,7 @@ export function loadLandmarksOnce(): Promise<AnatomicalLandmark[]> {
         const key = raw.nameEn.trim().toLowerCase();
         const dictEntry = KEY_PALPATION_DICTIONARY[key];
 
-        // "Spinous process" yalnızca omurlarda palpasyon noktası olarak işaretlenir
+        // "Spinous process" yalnızca omur mesh'lerinde FTR noktası sayılır
         const isValidKeyPalpation =
           Boolean(dictEntry?.isKeyPalpation) &&
           (key !== 'spinous process' ||
@@ -361,8 +491,41 @@ export function loadLandmarksOnce(): Promise<AnatomicalLandmark[]> {
 }
 
 /**
- * Seçili kemik veya spesifik 3D mesh'e ait görünür çıkıntıları döndürür.
- * Temel FTR palpasyon noktaları üstte listelenir.
+ * 3D uzayda birbirine `minSeparationMeters` (varsayılan 1.2 cm) mesafeden daha yakın
+ * pinlerin üst üste binip salkım oluşturmasını önler; öncelikli (FTR) noktayı korur.
+ */
+export function filterProximityCollisions(
+  landmarks: AnatomicalLandmark[],
+  minSeparationMeters = LANDMARK_MIN_SEPARATION_M,
+): AnatomicalLandmark[] {
+  const minDistSq = minSeparationMeters * minSeparationMeters;
+  const accepted: AnatomicalLandmark[] = [];
+
+  for (const candidate of landmarks) {
+    const [cx, cy, cz] = candidate.position;
+    let collides = false;
+    for (const kept of accepted) {
+      const dx = cx - kept.position[0];
+      const dy = cy - kept.position[1];
+      const dz = cz - kept.position[2];
+      if (dx * dx + dy * dy + dz * dz < minDistSq) {
+        collides = true;
+        break;
+      }
+    }
+    if (!collides) {
+      accepted.push(candidate);
+    }
+  }
+
+  return accepted;
+}
+
+/**
+ * Seçili kemik/mesh için 3D sahnede ve bilgi panelinde birebir aynı sıra (1, 2, 3...)
+ * ile gösterilecek çıkıntıları döndürür.
+ * - `keyOnly = true` (varsayılan): Yalnızca temel FTR palpasyon noktalarını gösterir (3–7 nokta).
+ * - `< 1.2 cm` yakın nokta çakışma filtresi her iki modda da uygulanır.
  */
 export function getLandmarksForSelection(
   allLandmarks: AnatomicalLandmark[],
@@ -371,17 +534,23 @@ export function getLandmarksForSelection(
     selectedBoneId: string | null;
     selectedAuxiliaryId: string | null;
     hiddenMeshNames: string[];
+    keyOnly?: boolean;
   },
 ): AnatomicalLandmark[] {
-  const { selectedMeshName, selectedBoneId, selectedAuxiliaryId, hiddenMeshNames } =
-    params;
+  const {
+    selectedMeshName,
+    selectedBoneId,
+    selectedAuxiliaryId,
+    hiddenMeshNames,
+    keyOnly = true,
+  } = params;
   if (!selectedMeshName && !selectedBoneId && !selectedAuxiliaryId) {
     return [];
   }
 
   const hiddenSet = new Set(hiddenMeshNames);
 
-  const filtered = allLandmarks.filter((lm) => {
+  const rawMatched = allLandmarks.filter((lm) => {
     if (hiddenSet.has(lm.meshName)) return false;
     if (selectedMeshName) return lm.meshName === selectedMeshName;
     if (selectedBoneId) return lm.boneId === selectedBoneId;
@@ -389,25 +558,43 @@ export function getLandmarksForSelection(
     return false;
   });
 
-  return filtered.sort((a, b) => {
+  // Öncelik sırası: temel FTR noktaları önce, sonra taraf ve Türkçe/alfabetik sıra
+  const sorted = [...rawMatched].sort((a, b) => {
     if (a.isKeyPalpation !== b.isKeyPalpation) {
       return a.isKeyPalpation ? -1 : 1;
+    }
+    if (a.side !== b.side) {
+      return a.side.localeCompare(b.side);
     }
     const labelA = a.nameTr ?? a.nameEn;
     const labelB = b.nameTr ?? b.nameEn;
     return labelA.localeCompare(labelB, 'tr-TR');
   });
+
+  if (keyOnly) {
+    const keyFiltered = sorted.filter((lm) => lm.isKeyPalpation);
+    // Seçili kemikte temel FTR noktası varsa onları (< 1.2 cm filtresiyle) döndür
+    if (keyFiltered.length > 0) {
+      return filterProximityCollisions(keyFiltered, LANDMARK_MIN_SEPARATION_M);
+    }
+    // Temel sözlükte henüz kaydı olmayan küçük kemiklerde en fazla 5 ayrık nokta
+    return filterProximityCollisions(sorted, 0.018).slice(0, 5);
+  }
+
+  return filterProximityCollisions(sorted, LANDMARK_MIN_SEPARATION_M);
 }
 
 /**
- * FTR Palpasyon Modu için tüm iskeletteki yalnızca temel palpasyon noktalarını döndürür.
+ * FTR Palpasyon Modu için tüm iskeletteki yalnızca temel palpasyon noktalarını
+ * 1.2 cm çakışma filtresiyle döndürür.
  */
 export function getKeyPalpationLandmarks(
   allLandmarks: AnatomicalLandmark[],
   hiddenMeshNames: string[],
 ): AnatomicalLandmark[] {
   const hiddenSet = new Set(hiddenMeshNames);
-  return allLandmarks.filter(
+  const keyOnly = allLandmarks.filter(
     (lm) => lm.isKeyPalpation && !hiddenSet.has(lm.meshName),
   );
+  return filterProximityCollisions(keyOnly, LANDMARK_MIN_SEPARATION_M);
 }

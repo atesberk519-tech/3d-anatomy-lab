@@ -166,7 +166,11 @@ export function MusclesModel() {
             }
 
             const match = resolveMuscleMesh(safeName);
-            const materials = snapshotAndCloneMaterials(node, [0.42, 0.72]);
+            const materials = snapshotAndCloneMaterials(
+              node,
+              [0.42, 0.72],
+              match.category,
+            );
 
             indexed.push({
               system: 'muscle',

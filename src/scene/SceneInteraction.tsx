@@ -5,6 +5,7 @@ import { useViewerStore } from '../store/useViewerStore';
 import { useQuizStore } from '../store/useQuizStore';
 import { resolveMeshToBone } from '../data/meshMap';
 import { resolveMuscleMesh } from '../data/muscleMeshMap';
+import { resolveInsertionMesh } from '../data/insertionMap';
 import { sceneRegistry } from './sceneRegistry';
 
 const TAP_MOVEMENT_THRESHOLD_PX = 7;
@@ -171,14 +172,25 @@ export function SceneInteraction() {
           viewerState.selectedAuxiliaryId,
       );
 
-      // 2) Tüm görünür, gizlenmemiş kas + iskelet mesh'lerini tek dizide topla
+      // 2) Tüm görünür, gizlenmemiş tutunma izi + kas + iskelet mesh'lerini tek dizide topla
       const candidateMeshes: THREE.Mesh[] = [];
 
-      if (viewerState.showMuscles) {
-        for (const item of sceneRegistry.muscleMeshes) {
+      if (viewerState.showInsertions) {
+        for (const item of sceneRegistry.insertionMeshes) {
           if (!item.mesh.visible || hiddenSet.has(item.meshName)) continue;
-          if (item.category === 'fascia' && !viewerState.showFascia) continue;
           candidateMeshes.push(item.mesh);
+        }
+      }
+
+      if (viewerState.showMuscles) {
+        // Kaslar %25 veya altı hayalet saydamlıktayken kullanıcı alttaki kemik/tutunma izine tıklayabilsin
+        const musclesInteractive = viewerState.musclesOpacity > 25;
+        if (musclesInteractive) {
+          for (const item of sceneRegistry.muscleMeshes) {
+            if (!item.mesh.visible || hiddenSet.has(item.meshName)) continue;
+            if (item.category === 'fascia' && !viewerState.showFascia) continue;
+            candidateMeshes.push(item.mesh);
+          }
         }
       }
 
@@ -219,7 +231,20 @@ export function SceneInteraction() {
           hitMesh.userData.anatomyRawName) ||
         hitMesh.name;
 
-      if (hitMesh.userData?.anatomySystem === 'muscle') {
+      if (hitMesh.userData?.anatomySystem === 'insertion') {
+        const rawMatName =
+          typeof hitMesh.userData?.anatomyRawMaterialName === 'string'
+            ? hitMesh.userData.anatomyRawMaterialName
+            : '';
+        const match = resolveInsertionMesh(rawName, rawMatName);
+        viewerState.selectInsertionFromScene(
+          rawName,
+          match.muscleId,
+          match.attachmentType,
+          match.side,
+          match.displayMuscleName,
+        );
+      } else if (hitMesh.userData?.anatomySystem === 'muscle') {
         const match = resolveMuscleMesh(rawName);
         viewerState.selectMuscleMeshFromScene(
           rawName,

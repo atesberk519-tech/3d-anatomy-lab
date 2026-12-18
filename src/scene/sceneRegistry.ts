@@ -3,8 +3,14 @@ import { disposeGeometryBvh } from '../utils/bvhSetup';
 import type {
   AnatomicalLandmark,
   AnatomicalSide,
+  InsertionAttachmentType,
   MuscleMeshCategory,
 } from '../types/anatomy';
+import {
+  applyProceduralPbrToMaterial,
+  ensureGeometryUVs,
+} from './proceduralTextures';
+import type { ProceduralMaterialKind } from './proceduralTextures';
 
 export interface OriginalMaterialSnapshot {
   material: THREE.Material;
@@ -38,13 +44,25 @@ export interface IndexedMuscleMesh {
   materials: OriginalMaterialSnapshot[];
 }
 
+export interface IndexedInsertionMesh {
+  system: 'insertion';
+  mesh: THREE.Mesh;
+  meshName: string;
+  muscleId: string | null;
+  attachmentType: InsertionAttachmentType;
+  side: AnatomicalSide;
+  displayMuscleName: string;
+  materials: OriginalMaterialSnapshot[];
+}
+
 /**
- * İskelet, kas ve 3D çıkıntı pinlerinin tek bir birleşik raycaster tarafından
- * mesafe sıralı (en öndeki görünür mesh) taranması için hafif kayıt defteri.
+ * İskelet, kas, tutunma izleri (Origo/Insertio) ve 3D çıkıntı pinlerinin tek bir
+ * birleşik raycaster tarafından mesafe sıralı taranması için hafif kayıt defteri.
  */
 export const sceneRegistry = {
   skeletonMeshes: [] as IndexedBoneMesh[],
   muscleMeshes: [] as IndexedMuscleMesh[],
+  insertionMeshes: [] as IndexedInsertionMesh[],
   pinsInstancedMesh: null as THREE.InstancedMesh | null,
   visibleLandmarks: [] as AnatomicalLandmark[],
 };
@@ -165,7 +183,11 @@ export function disposeObject3D(root: THREE.Object3D): void {
       const matRecord = mat as unknown as Record<string, unknown>;
       for (const key of textureKeys) {
         const value = matRecord[key];
-        if (value instanceof THREE.Texture && !disposedTextures.has(value)) {
+        if (
+          value instanceof THREE.Texture &&
+          !value.userData?.isSharedProcedural &&
+          !disposedTextures.has(value)
+        ) {
           disposedTextures.add(value);
           value.dispose();
         }
@@ -178,11 +200,18 @@ export function disposeObject3D(root: THREE.Object3D): void {
 export function snapshotAndCloneMaterials(
   mesh: THREE.Mesh,
   roughnessBounds: [number, number] = [0.45, 0.75],
+  proceduralKind?: ProceduralMaterialKind,
 ): OriginalMaterialSnapshot[] {
+  if (proceduralKind && mesh.geometry instanceof THREE.BufferGeometry) {
+    ensureGeometryUVs(mesh.geometry, proceduralKind === 'muscle' ? 11.5 : 9.0);
+  }
+
   const rawMaterials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
   const clonedMaterials = rawMaterials.map((mat) => {
     const cloned = mat.clone();
-    if (cloned instanceof THREE.MeshStandardMaterial) {
+    if (proceduralKind) {
+      applyProceduralPbrToMaterial(cloned, proceduralKind);
+    } else if (cloned instanceof THREE.MeshStandardMaterial) {
       cloned.roughness = Math.max(
         roughnessBounds[0],
         Math.min(roughnessBounds[1], cloned.roughness),

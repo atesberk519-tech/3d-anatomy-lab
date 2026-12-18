@@ -1,7 +1,9 @@
+import { useMemo } from 'react';
 import { Crosshair, Eye, EyeOff, Focus, MapPin, Tag, X } from 'lucide-react';
 import { BONES_BY_ID } from '../../data/bones';
 import { MUSCLES_BY_ID } from '../../data/muscles';
 import { AUXILIARY_STRUCTURES } from '../../data/meshMap';
+import { getLandmarksForSelection } from '../../data/landmarks';
 import { useViewerStore } from '../../store/useViewerStore';
 
 export function SelectionBar() {
@@ -15,7 +17,9 @@ export function SelectionBar() {
   const isIsolated = useViewerStore((s) => s.isIsolated);
   const show3DLabel = useViewerStore((s) => s.show3DLabel);
   const showSelectedLandmarks = useViewerStore((s) => s.showSelectedLandmarks);
-  const landmarksCount = useViewerStore((s) => s.landmarks.length);
+  const showAllLandmarkDetails = useViewerStore((s) => s.showAllLandmarkDetails);
+  const landmarks = useViewerStore((s) => s.landmarks);
+  const hiddenMeshNames = useViewerStore((s) => s.hiddenMeshNames);
   const modelStatus = useViewerStore((s) => s.modelStatus);
   const musclesStatus = useViewerStore((s) => s.musclesStatus);
 
@@ -27,6 +31,25 @@ export function SelectionBar() {
     (s) => s.toggleShowSelectedLandmarks,
   );
   const clearSelection = useViewerStore((s) => s.clearSelection);
+
+  const boneLandmarkCount = useMemo(() => {
+    if (selectedSystem !== 'bone' || landmarks.length === 0) return 0;
+    return getLandmarksForSelection(landmarks, {
+      selectedMeshName,
+      selectedBoneId,
+      selectedAuxiliaryId,
+      hiddenMeshNames,
+      keyOnly: !showAllLandmarkDetails,
+    }).length;
+  }, [
+    selectedSystem,
+    landmarks,
+    selectedMeshName,
+    selectedBoneId,
+    selectedAuxiliaryId,
+    hiddenMeshNames,
+    showAllLandmarkDetails,
+  ]);
 
   const hasSelection = Boolean(
     selectedBoneId ||
@@ -151,7 +174,7 @@ export function SelectionBar() {
               <span className="hidden sm:inline">Odaklan</span>
             </button>
 
-            {!isMuscle && landmarksCount > 0 && (
+            {!isMuscle && boneLandmarkCount > 0 && (
               <button
                 type="button"
                 onClick={toggleShowSelectedLandmarks}
@@ -159,17 +182,26 @@ export function SelectionBar() {
                 title={
                   showSelectedLandmarks
                     ? 'Seçili kemiğin 3D çıkıntı pinlerini gizle'
-                    : 'Seçili kemiğin 3D çıkıntı pinlerini göster'
+                    : `Seçili kemiğin ${boneLandmarkCount} çıkıntı pinini göster`
                 }
-                aria-label="3D çıkıntı pinlerini aç veya kapat"
-                className={`inline-flex h-9 items-center gap-1 rounded-xl border px-2 text-xs font-medium transition-colors ${
+                aria-label={`3D çıkıntı pinleri (${boneLandmarkCount})`}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-medium transition-colors ${
                   showSelectedLandmarks
-                    ? 'border-amber-500/45 bg-amber-500/15 text-amber-200'
-                    : 'border-slate-700/80 bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                    ? 'border-sky-400/60 bg-sky-500/20 text-sky-100'
+                    : 'border-slate-700/80 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white'
                 }`}
               >
-                <MapPin className="h-3.5 w-3.5 shrink-0" />
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-sky-400" />
                 <span className="hidden lg:inline">Çıkıntılar</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
+                    showSelectedLandmarks
+                      ? 'bg-sky-400 text-slate-950'
+                      : 'bg-slate-800 text-slate-300'
+                  }`}
+                >
+                  {boneLandmarkCount}
+                </span>
               </button>
             )}
 

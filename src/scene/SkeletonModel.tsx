@@ -183,6 +183,7 @@ export function SkeletonModel() {
   const quizFocusRequest = useViewerStore((s) => s.quizFocusRequest);
   const landmarks = useViewerStore((s) => s.landmarks);
   const showSelectedLandmarks = useViewerStore((s) => s.showSelectedLandmarks);
+  const showAllLandmarkDetails = useViewerStore((s) => s.showAllLandmarkDetails);
   const palpationMode = useViewerStore((s) => s.palpationMode);
   const selectedLandmarkId = useViewerStore((s) => s.selectedLandmarkId);
   const landmarkFocusSeq = useViewerStore((s) => s.landmarkFocusSeq);
@@ -233,6 +234,7 @@ export function SkeletonModel() {
       selectedBoneId,
       selectedAuxiliaryId,
       hiddenMeshNames,
+      keyOnly: !showAllLandmarkDetails,
     });
   }, [
     isQuizActive,
@@ -242,6 +244,7 @@ export function SkeletonModel() {
     landmarks,
     palpationMode,
     showSelectedLandmarks,
+    showAllLandmarkDetails,
     selectedSystem,
     selectedMeshName,
     selectedBoneId,
@@ -377,7 +380,25 @@ export function SkeletonModel() {
             }
 
             const match = resolveMeshToBone(safeName);
-            const materials = snapshotAndCloneMaterials(node, [0.45, 0.75]);
+            const lowerName = safeName.toLowerCase();
+            const isCartilage =
+              lowerName.includes('cartilage') ||
+              lowerName.includes('disc') ||
+              match.auxiliaryId === 'laryngeal_cartilages';
+            const isTooth =
+              match.auxiliaryId === 'upper_teeth' ||
+              match.auxiliaryId === 'lower_teeth' ||
+              /\b(incisor|canine|premolar|molar|tooth|teeth)\b/i.test(lowerName);
+            const proceduralKind = isTooth
+              ? 'tooth'
+              : isCartilage
+                ? 'cartilage'
+                : 'bone';
+            const materials = snapshotAndCloneMaterials(
+              node,
+              [0.45, 0.75],
+              proceduralKind,
+            );
 
             if (match.boneId) {
               const entry = sideMap[match.boneId] ?? {
@@ -862,6 +883,7 @@ export function SkeletonModel() {
 
           <LandmarkPins
             visibleLandmarks={visibleLandmarks}
+            isPalpationMode={palpationMode}
             modelPosition={modelTransform.position}
             modelScale={modelTransform.scale}
             instancedRef={pinsInstancedRef}

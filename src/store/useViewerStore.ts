@@ -9,6 +9,8 @@ import type {
   BoneRegion,
   CameraCommand,
   CameraPreset,
+  InsertionAttachmentType,
+  InsertionMappingSummary,
   LayerPreset,
   MobileSheetState,
   ModelInspectionStats,
@@ -64,12 +66,26 @@ interface ViewerState {
   showFascia: boolean;
   showReferenceSkeletonOnMuscleIsolate: boolean;
 
-  // Birleşik Seçim (Kemik veya Kas)
-  selectedSystem: 'bone' | 'muscle' | null;
+  // Origo / Insertio 3D Tutunma İzleri Katmanı (insertions.glb)
+  showInsertions: boolean;
+  insertionsEverEnabled: boolean;
+  insertionsStatus: ModelLoadStatus;
+  insertionsLoadProgress: number;
+  insertionsStats: ModelInspectionStats | null;
+  insertionsSummary: InsertionMappingSummary | null;
+  insertionsErrorMessage: string | null;
+  /** True olduğunda kas seçili olsa bile tüm iskeletteki 701 tutunma izi görünür */
+  showAllInsertions: boolean;
+  /** Sadece belirli bir kasın kemik üstündeki tutunma izlerine odaklanmak için (opsiyonel filtre) */
+  focusedInsertionMuscleId: string | null;
+
+  // Birleşik Seçim (Kemik, Kas veya Origo/Insertio Tutunma İzi)
+  selectedSystem: 'bone' | 'muscle' | 'insertion' | null;
   selectedBoneId: string | null;
   selectedAuxiliaryId: string | null;
   selectedMuscleId: string | null;
   selectedMuscleMeshCategory: MuscleMeshCategory | null;
+  selectedInsertionType: InsertionAttachmentType | null;
   selectedMeshName: string | null;
   selectedPartLabel: string | null;
   selectedSide: AnatomicalSide | null;
@@ -100,6 +116,7 @@ interface ViewerState {
   // 3D Anatomik Çıkıntılar (Landmark / FTR Palpasyon Pinleri)
   landmarks: AnatomicalLandmark[];
   showSelectedLandmarks: boolean;
+  showAllLandmarkDetails: boolean;
   palpationMode: boolean;
   selectedLandmarkId: string | null;
   landmarkFocusSeq: number;
@@ -128,10 +145,18 @@ interface ViewerState {
   setMusclesStats: (stats: ModelInspectionStats | null) => void;
   setMusclesErrorMessage: (message: string | null) => void;
 
+  setInsertionsStatus: (status: ModelLoadStatus) => void;
+  setInsertionsLoadProgress: (progress: number) => void;
+  setInsertionsStats: (stats: ModelInspectionStats | null) => void;
+  setInsertionsSummary: (summary: InsertionMappingSummary | null) => void;
+  setInsertionsErrorMessage: (message: string | null) => void;
+
   // Katman Kontrol Aksiyonları
   applyLayerPreset: (preset: LayerPreset) => void;
   setShowSkeleton: (show: boolean) => void;
   setShowMuscles: (show: boolean) => void;
+  setShowInsertions: (show: boolean) => void;
+  setShowAllInsertions: (showAll: boolean) => void;
   setSkeletonOpacity: (opacity: number) => void;
   setMusclesOpacity: (opacity: number) => void;
   toggleFascia: () => void;
@@ -154,6 +179,15 @@ interface ViewerState {
     side: AnatomicalSide,
     partLabel: string,
   ) => void;
+  selectInsertionFromScene: (
+    meshName: string,
+    muscleId: string | null,
+    attachmentType: InsertionAttachmentType,
+    side: AnatomicalSide,
+    displayMuscleName: string,
+  ) => void;
+  viewMuscleInsertionsOnBone: (muscleId: string) => void;
+  jumpFromInsertionToMuscle: (muscleId: string) => void;
   jumpFromMuscleToBone: (boneId: string) => void;
   jumpFromBoneToMuscle: (muscleId: string) => void;
   reFocusSelected: () => void;
@@ -185,6 +219,7 @@ interface ViewerState {
   // Çıkıntı / Palpasyon Aksiyonları
   setLandmarks: (landmarks: AnatomicalLandmark[]) => void;
   toggleShowSelectedLandmarks: () => void;
+  toggleShowAllLandmarkDetails: () => void;
   togglePalpationMode: () => void;
   selectLandmark: (
     landmark: AnatomicalLandmark,
@@ -233,16 +268,27 @@ export const useViewerStore = create<ViewerState>((set) => ({
   showFascia: false,
   showReferenceSkeletonOnMuscleIsolate: true,
 
+  showInsertions: false,
+  insertionsEverEnabled: false,
+  insertionsStatus: 'idle',
+  insertionsLoadProgress: 0,
+  insertionsStats: null,
+  insertionsSummary: null,
+  insertionsErrorMessage: null,
+  showAllInsertions: false,
+  focusedInsertionMuscleId: null,
+
   selectedSystem: null,
   selectedBoneId: null,
   selectedAuxiliaryId: null,
   selectedMuscleId: null,
   selectedMuscleMeshCategory: null,
+  selectedInsertionType: null,
   selectedMeshName: null,
   selectedPartLabel: null,
   selectedSide: null,
   isIsolated: false,
-  show3DLabel: true,
+  show3DLabel: false,
   sheetState: 'minimized',
   focusRequestSeq: 0,
 
@@ -263,7 +309,8 @@ export const useViewerStore = create<ViewerState>((set) => ({
   quizFocusRequest: null,
 
   landmarks: [],
-  showSelectedLandmarks: true,
+  showSelectedLandmarks: false,
+  showAllLandmarkDetails: false,
   palpationMode: false,
   selectedLandmarkId: null,
   landmarkFocusSeq: 0,
@@ -337,22 +384,56 @@ export const useViewerStore = create<ViewerState>((set) => ({
   setMusclesStats: (musclesStats) => set({ musclesStats }),
   setMusclesErrorMessage: (musclesErrorMessage) => set({ musclesErrorMessage }),
 
+  setInsertionsStatus: (insertionsStatus) => set({ insertionsStatus }),
+  setInsertionsLoadProgress: (insertionsLoadProgress) =>
+    set({
+      insertionsLoadProgress: Math.max(
+        0,
+        Math.min(100, Math.round(insertionsLoadProgress)),
+      ),
+    }),
+  setInsertionsStats: (insertionsStats) => set({ insertionsStats }),
+  setInsertionsSummary: (insertionsSummary) => set({ insertionsSummary }),
+  setInsertionsErrorMessage: (insertionsErrorMessage) =>
+    set({ insertionsErrorMessage }),
+
   applyLayerPreset: (preset) =>
     set((state) => {
       if (preset === 'skeleton_only') {
-        return { showSkeleton: true, showMuscles: false };
+        return {
+          showSkeleton: true,
+          showMuscles: false,
+          showInsertions: false,
+          focusedInsertionMuscleId: null,
+        };
       }
       if (preset === 'skeleton_and_muscles') {
         return {
           showSkeleton: true,
           showMuscles: true,
           musclesEverEnabled: true,
+          musclesOpacity: state.musclesOpacity < 30 ? 100 : state.musclesOpacity,
+          showInsertions: false,
+          focusedInsertionMuscleId: null,
+        };
+      }
+      if (preset === 'insertions_view') {
+        return {
+          showSkeleton: true,
+          showMuscles: false,
+          showInsertions: true,
+          insertionsEverEnabled: true,
+          showAllInsertions: true,
+          focusedInsertionMuscleId: null,
         };
       }
       return {
         showSkeleton: false,
         showMuscles: true,
         musclesEverEnabled: true,
+        musclesOpacity: state.musclesOpacity < 30 ? 100 : state.musclesOpacity,
+        showInsertions: false,
+        focusedInsertionMuscleId: null,
         palpationMode: false,
         selectedLandmarkId: state.selectedLandmarkId ? null : null,
       };
@@ -369,6 +450,24 @@ export const useViewerStore = create<ViewerState>((set) => ({
     set((state) => ({
       showMuscles,
       musclesEverEnabled: showMuscles ? true : state.musclesEverEnabled,
+    })),
+
+  setShowInsertions: (showInsertions) =>
+    set((state) => ({
+      showInsertions,
+      insertionsEverEnabled: showInsertions ? true : state.insertionsEverEnabled,
+      showSkeleton: showInsertions ? true : state.showSkeleton,
+      focusedInsertionMuscleId: showInsertions
+        ? state.focusedInsertionMuscleId
+        : null,
+    })),
+
+  setShowAllInsertions: (showAllInsertions) =>
+    set((state) => ({
+      showAllInsertions,
+      focusedInsertionMuscleId: showAllInsertions
+        ? null
+        : state.focusedInsertionMuscleId,
     })),
 
   setSkeletonOpacity: (opacity) =>
@@ -389,6 +488,10 @@ export const useViewerStore = create<ViewerState>((set) => ({
     set((state) => {
       const bone = BONES_BY_ID[boneId];
       if (!bone) return state;
+      const isSameBone =
+        state.selectedSystem === 'bone' &&
+        state.selectedBoneId === bone.id &&
+        state.selectedMeshName === null;
       return {
         showSkeleton: true,
         selectedSystem: 'bone',
@@ -396,27 +499,37 @@ export const useViewerStore = create<ViewerState>((set) => ({
         selectedAuxiliaryId: null,
         selectedMuscleId: null,
         selectedMuscleMeshCategory: null,
+        selectedInsertionType: null,
+        focusedInsertionMuscleId: null,
         selectedMeshName: null,
         selectedPartLabel: null,
         selectedSide: bone.side === 'unpaired' ? 'midline' : null,
         selectedLandmarkId: null,
+        showSelectedLandmarks: isSameBone ? state.showSelectedLandmarks : false,
+        showAllLandmarkDetails: isSameBone ? state.showAllLandmarkDetails : false,
         sheetState: 'half',
         focusRequestSeq: state.focusRequestSeq + 1,
       };
     }),
 
   selectMeshFromScene: (meshName, boneId, auxiliaryId, side, partLabel) =>
-    set({
-      selectedSystem: 'bone',
-      selectedMeshName: meshName,
-      selectedBoneId: boneId,
-      selectedAuxiliaryId: auxiliaryId,
-      selectedMuscleId: null,
-      selectedMuscleMeshCategory: null,
-      selectedPartLabel: partLabel,
-      selectedSide: side,
-      selectedLandmarkId: null,
-      sheetState: 'minimized',
+    set((state) => {
+      const isSameMesh =
+        state.selectedSystem === 'bone' && state.selectedMeshName === meshName;
+      return {
+        selectedSystem: 'bone',
+        selectedMeshName: meshName,
+        selectedBoneId: boneId,
+        selectedAuxiliaryId: auxiliaryId,
+        selectedMuscleId: null,
+        selectedMuscleMeshCategory: null,
+        selectedPartLabel: partLabel,
+        selectedSide: side,
+        selectedLandmarkId: null,
+        showSelectedLandmarks: isSameMesh ? state.showSelectedLandmarks : false,
+        showAllLandmarkDetails: isSameMesh ? state.showAllLandmarkDetails : false,
+        sheetState: 'minimized',
+      };
     }),
 
   selectMuscleFromList: (muscleId) =>
@@ -446,12 +559,82 @@ export const useViewerStore = create<ViewerState>((set) => ({
       selectedMeshName: meshName,
       selectedMuscleId: muscleId,
       selectedMuscleMeshCategory: category,
+      selectedInsertionType: null,
+      focusedInsertionMuscleId: null,
       selectedBoneId: null,
       selectedAuxiliaryId: null,
       selectedPartLabel: partLabel,
       selectedSide: side,
       selectedLandmarkId: null,
       sheetState: 'minimized',
+    }),
+
+  selectInsertionFromScene: (
+    meshName,
+    muscleId,
+    attachmentType,
+    side,
+    displayMuscleName,
+  ) =>
+    set({
+      selectedSystem: 'insertion',
+      selectedMeshName: meshName,
+      selectedMuscleId: muscleId,
+      selectedMuscleMeshCategory: null,
+      selectedInsertionType: attachmentType,
+      selectedBoneId: null,
+      selectedAuxiliaryId: null,
+      selectedPartLabel: displayMuscleName,
+      selectedSide: side,
+      selectedLandmarkId: null,
+      sheetState: 'minimized',
+    }),
+
+  viewMuscleInsertionsOnBone: (muscleId) =>
+    set((state) => {
+      const muscle = MUSCLES_BY_ID[muscleId];
+      if (!muscle) return state;
+      return {
+        showSkeleton: true,
+        showInsertions: true,
+        insertionsEverEnabled: true,
+        showAllInsertions: false,
+        focusedInsertionMuscleId: muscle.id,
+        // Kas katmanı açıksa kemik üstündeki kırmızı/mavi izleri net görmek için %15 hayalet yap
+        musclesOpacity: state.showMuscles ? 15 : state.musclesOpacity,
+        isIsolated: false,
+        selectedSystem: 'muscle',
+        selectedMuscleId: muscle.id,
+        selectedMuscleMeshCategory: 'muscle',
+        selectedInsertionType: null,
+        selectedMeshName: null,
+        focusRequestSeq: state.focusRequestSeq + 1,
+      };
+    }),
+
+  jumpFromInsertionToMuscle: (muscleId) =>
+    set((state) => {
+      const muscle = MUSCLES_BY_ID[muscleId];
+      if (!muscle) return state;
+      return {
+        showMuscles: true,
+        musclesEverEnabled: true,
+        musclesOpacity: 100,
+        isIsolated: false,
+        focusedInsertionMuscleId: muscle.id,
+        selectedSystem: 'muscle',
+        selectedMuscleId: muscle.id,
+        selectedMuscleMeshCategory: 'muscle',
+        selectedInsertionType: null,
+        selectedBoneId: null,
+        selectedAuxiliaryId: null,
+        selectedMeshName: null,
+        selectedPartLabel: null,
+        selectedSide: null,
+        selectedLandmarkId: null,
+        activeListTab: 'muscles',
+        focusRequestSeq: state.focusRequestSeq + 1,
+      };
     }),
 
   jumpFromMuscleToBone: (boneId) =>
@@ -470,10 +653,14 @@ export const useViewerStore = create<ViewerState>((set) => ({
         selectedAuxiliaryId: null,
         selectedMuscleId: null,
         selectedMuscleMeshCategory: null,
+        selectedInsertionType: null,
+        focusedInsertionMuscleId: null,
         selectedMeshName: null,
         selectedPartLabel: null,
         selectedSide: bone.side === 'unpaired' ? 'midline' : null,
         selectedLandmarkId: null,
+        showSelectedLandmarks: false,
+        showAllLandmarkDetails: false,
         activeListTab: 'bones',
         focusRequestSeq: state.focusRequestSeq + 1,
       };
@@ -525,10 +712,14 @@ export const useViewerStore = create<ViewerState>((set) => ({
       selectedAuxiliaryId: null,
       selectedMuscleId: null,
       selectedMuscleMeshCategory: null,
+      selectedInsertionType: null,
+      focusedInsertionMuscleId: null,
       selectedMeshName: null,
       selectedPartLabel: null,
       selectedSide: null,
       selectedLandmarkId: null,
+      showSelectedLandmarks: false,
+      showAllLandmarkDetails: false,
       isIsolated: false,
       sheetState: 'minimized',
     }),
@@ -639,6 +830,11 @@ export const useViewerStore = create<ViewerState>((set) => ({
         : state.selectedLandmarkId,
     })),
 
+  toggleShowAllLandmarkDetails: () =>
+    set((state) => ({
+      showAllLandmarkDetails: !state.showAllLandmarkDetails,
+    })),
+
   togglePalpationMode: () =>
     set((state) => ({
       palpationMode: !state.palpationMode,
@@ -649,6 +845,13 @@ export const useViewerStore = create<ViewerState>((set) => ({
     set((state) => {
       const partLabel = landmark.meshName.replace(/\.[lr]$/i, '').trim();
       const nextSheet = options?.from3D ? 'minimized' : state.sheetState;
+      const shouldPreserveGroupSelection =
+        !state.palpationMode &&
+        state.selectedSystem === 'bone' &&
+        state.selectedMeshName === null &&
+        state.selectedBoneId !== null &&
+        state.selectedBoneId === landmark.boneId;
+
       return {
         selectedSystem: 'bone',
         selectedLandmarkId: landmark.id,
@@ -656,9 +859,14 @@ export const useViewerStore = create<ViewerState>((set) => ({
         selectedAuxiliaryId: landmark.auxiliaryId,
         selectedMuscleId: null,
         selectedMuscleMeshCategory: null,
-        selectedMeshName: landmark.meshName,
-        selectedPartLabel: partLabel,
-        selectedSide: landmark.side,
+        selectedMeshName: shouldPreserveGroupSelection ? null : landmark.meshName,
+        selectedPartLabel: shouldPreserveGroupSelection
+          ? state.selectedPartLabel
+          : partLabel,
+        selectedSide: shouldPreserveGroupSelection ? state.selectedSide : landmark.side,
+        showSelectedLandmarks: state.palpationMode
+          ? state.showSelectedLandmarks
+          : true,
         sheetState: nextSheet,
         landmarkFocusSeq: options?.focus
           ? state.landmarkFocusSeq + 1

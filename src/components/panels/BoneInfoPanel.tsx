@@ -6,6 +6,8 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Compass,
   Copy,
@@ -78,6 +80,7 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
   const selectedMuscleMeshCategory = useViewerStore(
     (s) => s.selectedMuscleMeshCategory,
   );
+  const selectedInsertionType = useViewerStore((s) => s.selectedInsertionType);
   const selectedMeshName = useViewerStore((s) => s.selectedMeshName);
   const selectedPartLabel = useViewerStore((s) => s.selectedPartLabel);
   const selectedSide = useViewerStore((s) => s.selectedSide);
@@ -87,6 +90,7 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
   );
   const show3DLabel = useViewerStore((s) => s.show3DLabel);
   const showSelectedLandmarks = useViewerStore((s) => s.showSelectedLandmarks);
+  const showAllLandmarkDetails = useViewerStore((s) => s.showAllLandmarkDetails);
   const landmarks = useViewerStore((s) => s.landmarks);
   const selectedLandmarkId = useViewerStore((s) => s.selectedLandmarkId);
   const hiddenMeshNames = useViewerStore((s) => s.hiddenMeshNames);
@@ -106,11 +110,21 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
   const toggleShowSelectedLandmarks = useViewerStore(
     (s) => s.toggleShowSelectedLandmarks,
   );
+  const toggleShowAllLandmarkDetails = useViewerStore(
+    (s) => s.toggleShowAllLandmarkDetails,
+  );
   const selectLandmark = useViewerStore((s) => s.selectLandmark);
   const clearSelectedLandmark = useViewerStore((s) => s.clearSelectedLandmark);
   const selectBoneFromList = useViewerStore((s) => s.selectBoneFromList);
   const jumpFromMuscleToBone = useViewerStore((s) => s.jumpFromMuscleToBone);
   const jumpFromBoneToMuscle = useViewerStore((s) => s.jumpFromBoneToMuscle);
+  const viewMuscleInsertionsOnBone = useViewerStore(
+    (s) => s.viewMuscleInsertionsOnBone,
+  );
+  const jumpFromInsertionToMuscle = useViewerStore(
+    (s) => s.jumpFromInsertionToMuscle,
+  );
+  const setShowMuscles = useViewerStore((s) => s.setShowMuscles);
   const setStudyMode = useViewerStore((s) => s.setStudyMode);
   const setSheetState = useViewerStore((s) => s.setSheetState);
 
@@ -137,8 +151,31 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
             selectedBoneId,
             selectedAuxiliaryId,
             hiddenMeshNames,
+            keyOnly: !showAllLandmarkDetails,
           })
         : [],
+    [
+      selectedSystem,
+      landmarks,
+      selectedMeshName,
+      selectedBoneId,
+      selectedAuxiliaryId,
+      hiddenMeshNames,
+      showAllLandmarkDetails,
+    ],
+  );
+
+  const keyOnlyLandmarksCount = useMemo(
+    () =>
+      selectedSystem === 'bone'
+        ? getLandmarksForSelection(landmarks, {
+            selectedMeshName,
+            selectedBoneId,
+            selectedAuxiliaryId,
+            hiddenMeshNames,
+            keyOnly: true,
+          }).length
+        : 0,
     [
       selectedSystem,
       landmarks,
@@ -149,9 +186,38 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
     ],
   );
 
+  const allDetailLandmarksCount = useMemo(
+    () =>
+      selectedSystem === 'bone'
+        ? getLandmarksForSelection(landmarks, {
+            selectedMeshName,
+            selectedBoneId,
+            selectedAuxiliaryId,
+            hiddenMeshNames,
+            keyOnly: false,
+          }).length
+        : 0,
+    [
+      selectedSystem,
+      landmarks,
+      selectedMeshName,
+      selectedBoneId,
+      selectedAuxiliaryId,
+      hiddenMeshNames,
+    ],
+  );
+
+  const activeLandmarkIndex = useMemo(
+    () => selectionLandmarks.findIndex((lm) => lm.id === selectedLandmarkId),
+    [selectionLandmarks, selectedLandmarkId],
+  );
+
   const activeLandmark = useMemo(
-    () => landmarks.find((lm) => lm.id === selectedLandmarkId) ?? null,
-    [landmarks, selectedLandmarkId],
+    () =>
+      (activeLandmarkIndex >= 0
+        ? selectionLandmarks[activeLandmarkIndex]
+        : landmarks.find((lm) => lm.id === selectedLandmarkId)) ?? null,
+    [selectionLandmarks, activeLandmarkIndex, landmarks, selectedLandmarkId],
   );
 
   const relatedMusclesForBone = useMemo(
@@ -170,16 +236,17 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
   }
 
   const isMuscleSelection = selectedSystem === 'muscle';
+  const isInsertionSelection = selectedSystem === 'insertion';
   const bone =
-    !isMuscleSelection && selectedBoneId
+    !isMuscleSelection && !isInsertionSelection && selectedBoneId
       ? BONES_BY_ID[selectedBoneId] ?? null
       : null;
   const auxiliary =
-    !isMuscleSelection && selectedAuxiliaryId
+    !isMuscleSelection && !isInsertionSelection && selectedAuxiliaryId
       ? AUXILIARY_STRUCTURES[selectedAuxiliaryId] ?? null
       : null;
   const muscle =
-    isMuscleSelection && selectedMuscleId
+    (isMuscleSelection || isInsertionSelection) && selectedMuscleId
       ? MUSCLES_BY_ID[selectedMuscleId] ?? null
       : null;
 
@@ -204,25 +271,35 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
 
   const primaryTitle = activeLandmark
     ? activeLandmark.nameTr ?? activeLandmark.nameEn
-    : muscle
-      ? muscle.nameTr
-      : bone
-        ? bone.nameTr
-        : auxiliary
-          ? auxiliary.nameTr
-          : selectedPartLabel || '3D Anatomik Yapı';
+    : isInsertionSelection
+      ? muscle
+        ? muscle.nameTr
+        : selectedPartLabel || 'Kas Tutunma İzi'
+      : muscle
+        ? muscle.nameTr
+        : bone
+          ? bone.nameTr
+          : auxiliary
+            ? auxiliary.nameTr
+            : selectedPartLabel || '3D Anatomik Yapı';
 
   const secondaryTitle = activeLandmark
     ? activeLandmark.nameLa ?? `${bone ? bone.nameTr : activeLandmark.meshName}`
-    : muscle
-      ? muscle.nameLa
-      : bone
-        ? bone.nameLa
-        : auxiliary
-          ? auxiliary.nameLa
-          : isMuscleSelection
-            ? getMuscleCategoryLabel(selectedMuscleMeshCategory)
-            : selectedMeshName || '';
+    : isInsertionSelection
+      ? selectedInsertionType === 'origin'
+        ? `Origo (Başlangıç)${muscle ? ` · ${muscle.nameLa}` : ''}`
+        : selectedInsertionType === 'insertion'
+          ? `Insertio (Sonlanma)${muscle ? ` · ${muscle.nameLa}` : ''}`
+          : muscle?.nameLa ?? 'Tutunma İzi'
+      : muscle
+        ? muscle.nameLa
+        : bone
+          ? bone.nameLa
+          : auxiliary
+            ? auxiliary.nameLa
+            : isMuscleSelection
+              ? getMuscleCategoryLabel(selectedMuscleMeshCategory)
+              : selectedMeshName || '';
 
   const handleCopyMeshName = async () => {
     if (!selectedMeshName) return;
@@ -297,11 +374,38 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
     }
   };
 
-  // ===================== 1) MOBİL / DİKEY TABLET — MİNİMİZE ŞERİT (~70px) =====================
+  const handleStepLandmark = (direction: -1 | 1) => {
+    if (selectionLandmarks.length === 0) return;
+    if (!showSelectedLandmarks) {
+      toggleShowSelectedLandmarks();
+    }
+    const nextIdx =
+      activeLandmarkIndex === -1
+        ? direction > 0
+          ? 0
+          : selectionLandmarks.length - 1
+        : (activeLandmarkIndex + direction + selectionLandmarks.length) %
+          selectionLandmarks.length;
+    selectLandmark(selectionLandmarks[nextIdx], {
+      focus: true,
+      from3D: isSheet && sheetState === 'minimized',
+    });
+  };
+
+  // ===================== 1) MOBİL / DİKEY TABLET — MİNİMİZE ŞERİT (~70px / Çıkıntı Rehberi ~96px) =====================
   if (isSheet && sheetState === 'minimized') {
+    const showLandmarkGuideBar =
+      !isMuscleSelection &&
+      (Boolean(activeLandmark) ||
+        (showSelectedLandmarks && selectionLandmarks.length > 0));
+
     return (
       <section
-        aria-label="Seçili yapı alt şeridi"
+        aria-label={
+          showLandmarkGuideBar
+            ? 'Anatomik çıkıntı rehber şeridi'
+            : 'Seçili yapı alt şeridi'
+        }
         className="fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-2xl rounded-t-2xl border-x border-t border-sky-500/40 bg-slate-950/96 text-slate-100 shadow-2xl backdrop-blur-md"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
@@ -317,46 +421,185 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
           <span className="h-1 w-9 rounded-full bg-slate-600" />
         </div>
 
-        <div className="flex min-h-[56px] items-center justify-between gap-1.5 px-3 pb-2">
-          <button
-            type="button"
-            onClick={() => setSheetState('half')}
-            className="min-w-0 flex-1 py-0.5 text-left"
-            title="Anatomik bilgi panelini aç"
-          >
-            <div className="flex items-center gap-1.5">
-              <span className="truncate text-[13px] font-semibold text-slate-50">
-                {primaryTitle}
-              </span>
-              {shortSideChip && (
-                <span className="shrink-0 rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-200">
-                  {shortSideChip}
+        {showLandmarkGuideBar ? (
+          <div className="px-3 pb-2">
+            {/* Üst satır: Numara + Türkçe/Latince Ad + < / > Oklar + Pin Kapat / Aç / Temizle */}
+            <div className="flex min-h-[42px] items-center justify-between gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSheetState('half')}
+                className="flex min-w-0 flex-1 items-center gap-2 py-0.5 text-left"
+                title="Detaylı anatomik bilgiyi aç"
+              >
+                <span className="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-sky-400 px-1 text-[11px] font-bold text-slate-950">
+                  {activeLandmarkIndex >= 0 ? activeLandmarkIndex + 1 : '•'}
                 </span>
-              )}
-            </div>
-            <p className="truncate text-[11px] italic text-sky-300/90">
-              {secondaryTitle}
-            </p>
-          </button>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate text-[13px] font-semibold text-slate-50">
+                      {activeLandmark
+                        ? activeLandmark.nameTr ?? activeLandmark.nameEn
+                        : `${bone ? bone.nameTr : primaryTitle} · Çıkıntılar`}
+                    </span>
+                    {shortSideChip && (
+                      <span className="shrink-0 rounded bg-sky-500/20 px-1 py-0.5 text-[10px] font-semibold text-sky-200">
+                        {shortSideChip}
+                      </span>
+                    )}
+                  </div>
+                  <p className="truncate text-[11px] italic text-sky-300/90">
+                    {activeLandmark
+                      ? activeLandmark.nameLa ??
+                        (bone ? bone.nameTr : activeLandmark.meshName)
+                      : `${selectionLandmarks.length} temel FTR noktası`}
+                  </p>
+                </div>
+              </button>
 
-          <div className="flex shrink-0 items-center gap-1">
+              <div className="flex shrink-0 items-center gap-1">
+                {selectionLandmarks.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleStepLandmark(-1)}
+                      aria-label="Önceki çıkıntı"
+                      title="Önceki Çıkıntı"
+                      className="flex h-9 w-8 items-center justify-center rounded-xl border border-slate-700/90 bg-slate-900 text-slate-100 transition-colors hover:bg-slate-800"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+
+                    <span className="min-w-[30px] text-center text-[11px] font-semibold text-sky-200 tabular-nums">
+                      {activeLandmarkIndex >= 0 ? activeLandmarkIndex + 1 : 0}/
+                      {selectionLandmarks.length}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => handleStepLandmark(1)}
+                      aria-label="Sonraki çıkıntı"
+                      title="Sonraki Çıkıntı"
+                      className="flex h-9 w-8 items-center justify-center rounded-xl border border-slate-700/90 bg-slate-900 text-slate-100 transition-colors hover:bg-slate-800"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </>
+                )}
+
+                {showSelectedLandmarks && (
+                  <button
+                    type="button"
+                    onClick={toggleShowSelectedLandmarks}
+                    aria-pressed={true}
+                    aria-label="Çıkıntı pinlerini gizle"
+                    title="Çıkıntı Pinlerini Gizle"
+                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-400/60 bg-sky-500/20 text-sky-200 transition-colors hover:bg-sky-500/30"
+                  >
+                    <MapPin className="h-4 w-4" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleStepUp}
+                  aria-label="Bilgi panelini aç"
+                  title="Bilgiyi Aç"
+                  className="flex h-9 w-8 items-center justify-center rounded-xl border border-sky-500/45 bg-sky-600/20 text-sky-200 transition-colors hover:bg-sky-600/35"
+                >
+                  <ChevronUp className="h-4 w-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={clearSelection}
+                  aria-label="Seçimi temizle"
+                  title="Seçimi Temizle"
+                  className="flex h-9 w-8 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-300 transition-colors hover:bg-slate-800 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Alt satır: 1 cümlelik palpasyon/konum açıklaması */}
+            <p className="mt-1 line-clamp-2 border-t border-slate-800/80 pt-1 text-[11px] leading-snug text-slate-300">
+              {activeLandmark
+                ? activeLandmark.clinicalNote ??
+                  `${bone ? bone.nameTr : activeLandmark.meshName} üzerindeki Z-Anatomy çıkıntı noktası.`
+                : `1–${selectionLandmarks.length} arası çıkıntıları sırayla görmek için numaraya veya > okuna dokunun.`}
+            </p>
+          </div>
+        ) : (
+          <div className="flex min-h-[56px] items-center justify-between gap-1.5 px-2.5 pb-2">
             <button
               type="button"
-              onClick={toggleIsolation}
-              aria-pressed={isIsolated}
-              aria-label={isIsolated ? 'İzolasyonu kapat' : 'Yapıyı izole et'}
-              title={isIsolated ? 'İzolasyon Açık' : 'İzole Et'}
-              className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-colors ${
-                isIsolated
-                  ? 'border-sky-500 bg-sky-600 text-white'
-                  : 'border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white'
-              }`}
+              onClick={() => setSheetState('half')}
+              className="min-w-0 flex-1 py-0.5 text-left"
+              title="Anatomik bilgi panelini aç"
             >
-              {isIsolated ? <Eye className="h-4 w-4" /> : <Focus className="h-4 w-4" />}
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-[13px] font-semibold text-slate-50">
+                  {primaryTitle}
+                </span>
+                {shortSideChip && (
+                  <span className="shrink-0 rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-200">
+                    {shortSideChip}
+                  </span>
+                )}
+              </div>
+              <p className="truncate text-[11px] italic text-sky-300/90">
+                {secondaryTitle}
+              </p>
             </button>
 
-            {is3DReady && (
-              <>
+            <div className="flex shrink-0 items-center gap-1">
+              {isInsertionSelection && muscle && (
+                <button
+                  type="button"
+                  onClick={() => jumpFromInsertionToMuscle(muscle.id)}
+                  className="inline-flex h-9 items-center gap-1 rounded-xl border border-rose-400/50 bg-rose-500/20 px-2.5 text-[11px] font-semibold text-rose-100 transition-colors hover:bg-rose-500/30"
+                >
+                  <span>Kası Göster</span>
+                </button>
+              )}
+
+              {!isMuscleSelection &&
+                !isInsertionSelection &&
+                is3DReady &&
+                selectionLandmarks.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={toggleShowSelectedLandmarks}
+                    aria-pressed={showSelectedLandmarks}
+                    aria-label={`Çıkıntıları göster (${selectionLandmarks.length} nokta)`}
+                    title={`Çıkıntılar (${selectionLandmarks.length})`}
+                    className="inline-flex h-9 items-center gap-1 rounded-xl border border-sky-500/40 bg-sky-500/12 px-2 text-xs font-semibold text-sky-200 transition-colors hover:bg-sky-500/25"
+                  >
+                    <MapPin className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                    <span className="text-[11px] tabular-nums">
+                      {selectionLandmarks.length}
+                    </span>
+                  </button>
+                )}
+
+              {!isInsertionSelection && (
+                <button
+                  type="button"
+                  onClick={toggleIsolation}
+                  aria-pressed={isIsolated}
+                  aria-label={isIsolated ? 'İzolasyonu kapat' : 'Yapıyı izole et'}
+                  title={isIsolated ? 'İzolasyon Açık' : 'İzole Et'}
+                  className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-colors ${
+                    isIsolated
+                      ? 'border-sky-500 bg-sky-600 text-white'
+                      : 'border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white'
+                  }`}
+                >
+                  {isIsolated ? <Eye className="h-4 w-4" /> : <Focus className="h-4 w-4" />}
+                </button>
+              )}
+
+              {!isInsertionSelection && is3DReady && (
                 <button
                   type="button"
                   onClick={requestHideSelection}
@@ -366,40 +609,44 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
                 >
                   <EyeOff className="h-4 w-4" />
                 </button>
+              )}
 
-                <button
-                  type="button"
-                  onClick={reFocusSelected}
-                  aria-label="Seçili yapıya odaklan"
-                  title="Odaklan"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-sky-400 transition-colors hover:bg-slate-800 hover:text-sky-300"
-                >
-                  <Crosshair className="h-4 w-4" />
-                </button>
-              </>
-            )}
+              {!isInsertionSelection &&
+                is3DReady &&
+                (isMuscleSelection || selectionLandmarks.length === 0) && (
+                  <button
+                    type="button"
+                    onClick={reFocusSelected}
+                    aria-label="Seçili yapıya odaklan"
+                    title="Odaklan"
+                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-sky-400 transition-colors hover:bg-slate-800 hover:text-sky-300"
+                  >
+                    <Crosshair className="h-4 w-4" />
+                  </button>
+                )}
 
-            <button
-              type="button"
-              onClick={handleStepUp}
-              aria-label="Bilgiyi aç"
-              title="Bilgiyi Aç"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-500/50 bg-sky-600/20 text-sky-200 transition-colors hover:bg-sky-600/35 hover:text-white"
-            >
-              <ChevronUp className="h-4 w-4" />
-            </button>
+              <button
+                type="button"
+                onClick={handleStepUp}
+                aria-label="Bilgiyi aç"
+                title="Bilgiyi Aç"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-500/50 bg-sky-600/20 text-sky-200 transition-colors hover:bg-sky-600/35 hover:text-white"
+              >
+                <ChevronUp className="h-4 w-4" />
+              </button>
 
-            <button
-              type="button"
-              onClick={clearSelection}
-              aria-label="Seçimi temizle"
-              title="Seçimi Temizle"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-300 transition-colors hover:bg-slate-800 hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
+              <button
+                type="button"
+                onClick={clearSelection}
+                aria-label="Seçimi temizle"
+                title="Seçimi Temizle"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-300 transition-colors hover:bg-slate-800 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </section>
     );
   }
@@ -450,7 +697,24 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
       <div className="shrink-0 border-b border-slate-800/90 px-4 pt-2 pb-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
-            {muscle ? (
+            {isInsertionSelection && !muscle ? (
+              <>
+                <h2 className="text-base font-semibold leading-snug text-slate-50">
+                  {selectedPartLabel || selectedMeshName || 'Kas Tutunma İzi'}
+                </h2>
+                <p
+                  className={`mt-0.5 text-xs font-medium ${
+                    selectedInsertionType === 'origin'
+                      ? 'text-red-300'
+                      : 'text-blue-300'
+                  }`}
+                >
+                  {selectedInsertionType === 'origin'
+                    ? 'Origo · Başlangıç Tutunması'
+                    : 'Insertio · Sonlanma Tutunması'}
+                </p>
+              </>
+            ) : muscle ? (
               <>
                 <h2 className="text-base font-semibold leading-snug text-slate-50">
                   {muscle.nameTr}
@@ -669,72 +933,93 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
           </div>
         )}
 
-        {/* Hızlı kontrol butonları: İzole Et + Gizle + Odaklan + Etiket */}
-        <div className="mt-2.5 flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={toggleIsolation}
-            aria-pressed={isIsolated}
-            className={`inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-medium transition-colors ${
-              isIsolated
-                ? 'border-sky-500 bg-sky-600 text-white'
-                : 'border-slate-700/80 bg-slate-900 text-slate-200 hover:bg-slate-800'
-            }`}
-          >
-            {isIsolated ? (
-              <>
-                <Eye className="h-3.5 w-3.5 shrink-0" />
-                <span>İzole Açık</span>
-              </>
-            ) : (
-              <>
-                <Focus className="h-3.5 w-3.5 shrink-0" />
-                <span>İzole Et</span>
-              </>
-            )}
-          </button>
-
-          {is3DReady && (
-            <>
-              <button
-                type="button"
-                onClick={requestHideSelection}
-                className="inline-flex min-h-9 items-center justify-center gap-1 rounded-xl border border-slate-700/80 bg-slate-900 px-2.5 text-xs font-medium text-amber-200 transition-colors hover:bg-slate-800 hover:text-amber-100"
-                title="Seçili yapıyı gizle (altındaki yapıyı görmek için)"
-              >
-                <EyeOff className="h-3.5 w-3.5 text-amber-400" />
-                <span>Gizle</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={reFocusSelected}
-                className="inline-flex min-h-9 items-center justify-center gap-1 rounded-xl border border-slate-700/80 bg-slate-900 px-2.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 hover:text-white"
-                title="Kamerayı seçili yapıya odakla"
-              >
-                <Crosshair className="h-3.5 w-3.5 text-sky-400" />
-                <span>Odaklan</span>
-              </button>
-            </>
-          )}
-
-          {isSheet && is3DReady && (
+        {/* Hızlı kontrol butonları: İzole Et + Gizle + Odaklan + Çıkıntılar + Etiket (Tek Merkez) */}
+        {!isInsertionSelection && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onClick={toggle3DLabel}
-              aria-pressed={show3DLabel}
-              aria-label="3D etiketi aç veya kapat"
-              title={show3DLabel ? '3D Etiketi Gizle' : '3D Etiketi Göster'}
-              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${
-                show3DLabel
-                  ? 'border-sky-500/40 bg-sky-500/15 text-sky-200'
-                  : 'border-slate-700/80 bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+              onClick={toggleIsolation}
+              aria-pressed={isIsolated}
+              className={`inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-medium transition-colors ${
+                isIsolated
+                  ? 'border-sky-500 bg-sky-600 text-white'
+                  : 'border-white/10 bg-slate-900 text-slate-200 hover:bg-slate-800'
               }`}
             >
-              <Tag className="h-3.5 w-3.5" />
+              {isIsolated ? (
+                <>
+                  <Eye className="h-3.5 w-3.5 shrink-0" />
+                  <span>İzole Açık</span>
+                </>
+              ) : (
+                <>
+                  <Focus className="h-3.5 w-3.5 shrink-0" />
+                  <span>İzole Et</span>
+                </>
+              )}
             </button>
-          )}
-        </div>
+
+            {is3DReady && (
+              <>
+                <button
+                  type="button"
+                  onClick={requestHideSelection}
+                  className="inline-flex min-h-9 items-center justify-center gap-1 rounded-xl border border-white/10 bg-slate-900 px-2.5 text-xs font-medium text-amber-200 transition-colors hover:bg-slate-800 hover:text-amber-100"
+                  title="Seçili yapıyı gizle (altındaki yapıyı görmek için)"
+                >
+                  <EyeOff className="h-3.5 w-3.5 text-amber-400" />
+                  <span>Gizle</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={reFocusSelected}
+                  className="inline-flex min-h-9 items-center justify-center gap-1 rounded-xl border border-white/10 bg-slate-900 px-2.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 hover:text-white"
+                  title="Kamerayı seçili yapıya odakla"
+                >
+                  <Crosshair className="h-3.5 w-3.5 text-sky-400" />
+                  <span>Odaklan</span>
+                </button>
+
+                {!isMuscleSelection && selectionLandmarks.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={toggleShowSelectedLandmarks}
+                    aria-pressed={showSelectedLandmarks}
+                    title={
+                      showSelectedLandmarks
+                        ? '3D çıkıntı pinlerini gizle'
+                        : `${selectionLandmarks.length} çıkıntı pinini göster`
+                    }
+                    className={`inline-flex h-9 items-center gap-1 rounded-xl border px-2 text-xs font-medium transition-colors ${
+                      showSelectedLandmarks
+                        ? 'border-sky-400/60 bg-sky-500/20 text-sky-100'
+                        : 'border-white/10 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white'
+                    }`}
+                  >
+                    <MapPin className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                    <span className="tabular-nums">{selectionLandmarks.length}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={toggle3DLabel}
+                  aria-pressed={show3DLabel}
+                  aria-label="3D etiketi aç veya kapat"
+                  title={show3DLabel ? '3D Etiketi Gizle' : '3D Etiketi Göster'}
+                  className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                    show3DLabel
+                      ? 'border-sky-400/50 bg-sky-500/15 text-sky-200'
+                      : 'border-white/10 bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                  }`}
+                >
+                  <Tag className="h-3.5 w-3.5" />
+                </button>
+              </>
+            )}
+          </div>
+        )}
 
         {/* Kas izole edildiğinde Referans İskelet (%35) aç/kapa seçeneği */}
         {isMuscleSelection && isIsolated && (
@@ -784,11 +1069,11 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
                 onClick={() => setShowLandmarksTab(true)}
                 className={`flex min-h-9 items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-medium transition-colors sm:text-xs ${
                   showLandmarksTab
-                    ? 'bg-slate-800 text-amber-200 shadow-xs'
+                    ? 'bg-slate-800 text-sky-200 shadow-xs'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                <MapPin className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-sky-400" />
                 <span className="truncate">
                   Çıkıntılar ({selectionLandmarks.length})
                 </span>
@@ -818,9 +1103,120 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
 
       {/* Kaydırılabilir içerik alanı */}
       <div className="panel-scroll min-h-0 flex-1 space-y-3.5 overflow-y-auto p-4 text-xs leading-relaxed text-slate-300 sm:text-[13px]">
+        {/* ===================== ORİGO / İNSERTİO TUTUNMA İZİ KARTI ===================== */}
+        {isInsertionSelection && (
+          <div className="space-y-3">
+            <div
+              className={`rounded-xl border p-3.5 ${
+                selectedInsertionType === 'origin'
+                  ? 'border-red-500/40 bg-red-950/25'
+                  : 'border-blue-500/40 bg-blue-950/25'
+              }`}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                    selectedInsertionType === 'origin'
+                      ? 'border-red-500/50 bg-red-500/20 text-red-200'
+                      : 'border-blue-500/50 bg-blue-500/20 text-blue-200'
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      selectedInsertionType === 'origin'
+                        ? 'bg-red-400'
+                        : 'bg-blue-400'
+                    }`}
+                  />
+                  {selectedInsertionType === 'origin'
+                    ? 'Origo · Başlangıç Tutunması'
+                    : 'Insertio · Sonlanma Tutunması'}
+                </span>
+                {sideLabel && (
+                  <span className="rounded-md border border-white/10 bg-slate-900/80 px-2 py-0.5 text-[11px] text-slate-300">
+                    {sideLabel}
+                  </span>
+                )}
+              </div>
+
+              <p className="mt-2.5 text-sm font-semibold text-white">
+                {muscle ? muscle.nameTr : selectedPartLabel || selectedMeshName}
+              </p>
+              {muscle && (
+                <p className="text-xs italic text-slate-300">{muscle.nameLa}</p>
+              )}
+              {selectedPartLabel && muscle && (
+                <p className="mt-1 text-[11px] text-slate-400">
+                  Z-Anatomy İzi: {selectedPartLabel}
+                </p>
+              )}
+
+              {isInsertionSelection && !muscle ? (
+              <>
+                <h2 className="text-base font-semibold leading-snug text-slate-50">
+                  {selectedPartLabel || selectedMeshName || 'Kas Tutunma İzi'}
+                </h2>
+                <p
+                  className={`mt-0.5 text-xs font-medium ${
+                    selectedInsertionType === 'origin'
+                      ? 'text-red-300'
+                      : 'text-blue-300'
+                  }`}
+                >
+                  {selectedInsertionType === 'origin'
+                    ? 'Origo · Başlangıç Tutunması'
+                    : 'Insertio · Sonlanma Tutunması'}
+                </p>
+              </>
+            ) : muscle ? (
+                <button
+                  type="button"
+                  onClick={() => jumpFromInsertionToMuscle(muscle.id)}
+                  className="mt-3 inline-flex min-h-9 w-full items-center justify-center gap-2 rounded-xl border border-rose-400/50 bg-rose-500/20 px-3 text-xs font-semibold text-rose-100 transition-colors hover:bg-rose-500/30"
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  <span>Bu Kası 3D&apos;de Göster</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowMuscles(true)}
+                  className="mt-3 inline-flex min-h-9 w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-slate-900/80 px-3 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800"
+                >
+                  <Eye className="h-3.5 w-3.5 text-rose-400" />
+                  <span>Kas Katmanını Aç</span>
+                </button>
+              )}
+            </div>
+
+            {!muscle && (
+              <div className="flex items-start gap-2 rounded-xl border border-white/10 bg-slate-900/70 p-3 text-xs text-slate-300">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
+                <p>
+                  Bu tutunma izi Z-Anatomy veri setindeki gerçek bir kas yapısına aittir;
+                  çekirdek FTR kas kartı bir sonraki güncellemede eklenecektir.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* ===================== KAS BİLGİ KARTI ===================== */}
         {muscle && (
           <>
+            {isMuscleSelection && (
+              <button
+                type="button"
+                onClick={() => viewMuscleInsertionsOnBone(muscle.id)}
+                className="flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-slate-900/90 px-3 py-2 text-xs font-semibold text-slate-100 transition-colors hover:border-sky-400/50 hover:bg-slate-800"
+              >
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full bg-red-500" />
+                  <span className="h-2 w-2 rounded-full bg-blue-500" />
+                </span>
+                <span>Tutunma İzlerini Kemikte Gör</span>
+              </button>
+            )}
             <div className="rounded-xl border border-slate-800/90 bg-slate-900/60 p-3.5">
               <h3 className="text-xs font-semibold tracking-wide text-slate-200 uppercase">
                 Genel Bakış
@@ -971,62 +1367,92 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
 
         {/* ===================== AKTİF 3D ÇIKINTI KARTI (KEMİK) ===================== */}
         {!isMuscleSelection && activeLandmark && (
-          <div className="rounded-xl border border-amber-500/45 bg-amber-500/10 p-3.5 text-amber-100">
+          <div className="rounded-xl border border-sky-500/45 bg-sky-500/10 p-3.5 text-sky-100">
             <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <MapPin className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                  <span className="text-[10px] font-semibold tracking-wide text-amber-300 uppercase">
+              <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                <span className="mt-0.5 flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-sky-400 px-1 text-xs font-bold text-slate-950">
+                  {activeLandmarkIndex >= 0 ? activeLandmarkIndex + 1 : '•'}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <span className="text-[10px] font-semibold tracking-wide text-sky-300 uppercase">
                     {activeLandmark.isKeyPalpation
                       ? 'Temel FTR Palpasyon Noktası'
                       : '3D Anatomik Çıkıntı'}
                   </span>
+                  <p className="mt-0.5 text-sm font-semibold text-white">
+                    {activeLandmark.nameTr ?? activeLandmark.nameEn}
+                  </p>
+                  {activeLandmark.nameLa && (
+                    <p className="text-xs italic text-sky-200/95">
+                      {activeLandmark.nameLa}
+                    </p>
+                  )}
+                  {activeLandmark.nameTr && (
+                    <p className="mt-0.5 text-[11px] text-sky-200/70">
+                      Z-Anatomy: {activeLandmark.nameEn}
+                    </p>
+                  )}
                 </div>
-                <p className="mt-1 text-sm font-semibold text-white">
-                  {activeLandmark.nameTr ?? activeLandmark.nameEn}
-                </p>
-                {activeLandmark.nameLa && (
-                  <p className="text-xs italic text-amber-200/95">
-                    {activeLandmark.nameLa}
-                  </p>
-                )}
-                {activeLandmark.nameTr && (
-                  <p className="mt-0.5 text-[11px] text-amber-200/70">
-                    Z-Anatomy: {activeLandmark.nameEn}
-                  </p>
-                )}
               </div>
 
               <button
                 type="button"
                 onClick={clearSelectedLandmark}
                 aria-label="Seçili çıkıntıyı kapat"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-amber-200/80 hover:bg-amber-500/20 hover:text-white"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sky-200/80 hover:bg-sky-500/20 hover:text-white"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
 
             {activeLandmark.clinicalNote && (
-              <p className="mt-2 text-xs leading-relaxed text-amber-100/95">
+              <p className="mt-2 text-xs leading-relaxed text-slate-100">
                 {activeLandmark.clinicalNote}
               </p>
             )}
 
-            <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-amber-200/80">
-              <span className="truncate">
-                Kemik: {bone ? bone.nameTr : activeLandmark.meshName}
-                {sideLabel ? ` · ${sideLabel}` : ''}
-              </span>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-sky-500/20 pt-2.5">
+              {selectionLandmarks.length > 1 ? (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => handleStepLandmark(-1)}
+                    aria-label="Önceki çıkıntı"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-sky-400/35 bg-slate-900/80 px-2 text-[11px] font-medium text-sky-100 hover:bg-sky-500/20"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    <span>Önceki</span>
+                  </button>
+                  <span className="px-1.5 text-[11px] font-semibold text-sky-200 tabular-nums">
+                    {activeLandmarkIndex >= 0 ? activeLandmarkIndex + 1 : 0} /{' '}
+                    {selectionLandmarks.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleStepLandmark(1)}
+                    aria-label="Sonraki çıkıntı"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-sky-400/35 bg-slate-900/80 px-2 text-[11px] font-medium text-sky-100 hover:bg-sky-500/20"
+                  >
+                    <span>Sonraki</span>
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <span className="truncate text-[11px] text-sky-200/80">
+                  Kemik: {bone ? bone.nameTr : activeLandmark.meshName}
+                  {sideLabel ? ` · ${sideLabel}` : ''}
+                </span>
+              )}
+
               <button
                 type="button"
                 onClick={() =>
                   selectLandmark(activeLandmark, { focus: true, from3D: false })
                 }
-                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-amber-400/40 bg-amber-500/20 px-2.5 text-[11px] font-medium text-amber-100 hover:bg-amber-500/30"
+                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-sky-400/45 bg-sky-500/20 px-2.5 text-[11px] font-medium text-sky-100 hover:bg-sky-500/30"
               >
                 <Crosshair className="h-3 w-3" />
-                <span>Noktaya Odaklan</span>
+                <span>Odaklan</span>
               </button>
             </div>
           </div>
@@ -1035,9 +1461,11 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
         {/* 3D ÇIKINTILAR SEKMESİ */}
         {bone && showLandmarksTab && selectionLandmarks.length > 0 && (
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2">
-              <span className="text-xs text-slate-300">
-                3D Yüzey Pinleri ({selectionLandmarks.length})
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/75 px-3 py-2">
+              <span className="text-xs font-medium text-slate-200">
+                {showAllLandmarkDetails
+                  ? `Tüm Z-Anatomy Noktaları (${selectionLandmarks.length})`
+                  : `Temel FTR Noktaları (${selectionLandmarks.length})`}
               </span>
               <button
                 type="button"
@@ -1045,19 +1473,40 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
                 aria-pressed={showSelectedLandmarks}
                 className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium transition-colors ${
                   showSelectedLandmarks
-                    ? 'border-amber-500/45 bg-amber-500/15 text-amber-200'
-                    : 'border-slate-700 bg-slate-800 text-slate-400 hover:text-slate-200'
+                    ? 'border-sky-400/60 bg-sky-500/20 text-sky-100'
+                    : 'border-slate-700 bg-slate-800 text-slate-300 hover:text-white'
                 }`}
               >
-                <MapPin className="h-3.5 w-3.5" />
-                <span>{showSelectedLandmarks ? 'Pinler Açık' : 'Pinler Gizli'}</span>
+                <MapPin className="h-3.5 w-3.5 text-sky-400" />
+                <span>{showSelectedLandmarks ? 'Pinler Açık' : 'Pinleri Göster'}</span>
               </button>
             </div>
 
+            {(allDetailLandmarksCount > keyOnlyLandmarksCount ||
+              showAllLandmarkDetails) && (
+              <label className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-900/50 px-3 py-2 text-[11px] text-slate-300">
+                <span className="min-w-0">
+                  <span className="block font-medium text-slate-200">
+                    Tüm Z-Anatomy Noktaları (Detay)
+                  </span>
+                  <span className="text-[10px] text-slate-400">
+                    {allDetailLandmarksCount} ayrık nokta (≥ 1.2 cm çakışma filtreli)
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={showAllLandmarkDetails}
+                  onChange={toggleShowAllLandmarkDetails}
+                  className="h-4 w-4 shrink-0 accent-sky-500"
+                />
+              </label>
+            )}
+
             <ul className="space-y-1.5">
-              {selectionLandmarks.map((lm) => {
+              {selectionLandmarks.map((lm, index) => {
                 const isSelectedPin = lm.id === selectedLandmarkId;
                 const lmSide = getShortSideChip(lm.side);
+                const pinNumber = index + 1;
                 return (
                   <li key={lm.id}>
                     <button
@@ -1068,33 +1517,50 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
                         }
                         selectLandmark(lm, { focus: true, from3D: false });
                       }}
-                      className={`flex w-full items-start justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${
+                      className={`flex w-full items-start justify-between gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ${
                         isSelectedPin
-                          ? 'border-amber-400/60 bg-amber-500/15 text-white'
+                          ? 'border-sky-400/70 bg-sky-500/15 text-white'
                           : 'border-slate-800/80 bg-slate-900/55 text-slate-200 hover:border-slate-700 hover:bg-slate-900'
                       }`}
                     >
+                      <span
+                        className={`mt-0.5 flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-bold ${
+                          isSelectedPin
+                            ? 'bg-sky-400 text-slate-950'
+                            : 'border border-slate-600 bg-slate-950 text-slate-200'
+                        }`}
+                      >
+                        {pinNumber}
+                      </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                          {lm.isKeyPalpation && (
-                            <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />
-                          )}
                           <span className="truncate text-xs font-medium">
                             {lm.nameTr ?? lm.nameEn}
                           </span>
+                          {lmSide && (
+                            <span className="shrink-0 rounded bg-slate-800 px-1 py-0.5 text-[10px] text-slate-300">
+                              {lmSide}
+                            </span>
+                          )}
                         </div>
                         <p className="mt-0.5 truncate text-[11px] text-slate-400">
                           {lm.nameLa ? (
-                            <span className="italic">{lm.nameLa}</span>
+                            <span className="italic text-sky-300/85">
+                              {lm.nameLa}
+                            </span>
                           ) : (
                             lm.meshName
                           )}
-                          {lmSide ? ` · ${lmSide}` : ''}
                         </p>
+                        {lm.clinicalNote && (
+                          <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-slate-300/90">
+                            {lm.clinicalNote}
+                          </p>
+                        )}
                       </div>
                       <Crosshair
                         className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                          isSelectedPin ? 'text-amber-300' : 'text-slate-500'
+                          isSelectedPin ? 'text-sky-300' : 'text-slate-500'
                         }`}
                       />
                     </button>
@@ -1151,7 +1617,11 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
         )}
 
         {/* EŞLEŞMEYEN KEMİK MESH'İ */}
-        {!isMuscleSelection && !bone && !auxiliary && selectedMeshName && (
+        {!isMuscleSelection &&
+          !isInsertionSelection &&
+          !bone &&
+          !auxiliary &&
+          selectedMeshName && (
           <div className="space-y-3">
             <p className="text-slate-300">
               Tıkladığınız 3D mesh henüz anatomik veri tabanında eşleştirilmedi.

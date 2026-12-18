@@ -1,12 +1,44 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { Canvas, useThree } from '@react-three/fiber';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { checkWebGLSupport } from '../utils/webglCheck';
 import { useViewerStore } from '../store/useViewerStore';
 import { CameraRig } from './CameraRig';
 import { SkeletonModel } from './SkeletonModel';
 import { MusclesModel } from './MusclesModel';
+import { InsertionsModel } from './InsertionsModel';
 import { SceneInteraction } from './SceneInteraction';
+
+/**
+ * Harici HDRI indirmeden Three.js `RoomEnvironment` + `PMREMGenerator` ile
+ * yumuşak tıbbi stüdyo ortam yansıması (IBL) üretir ve unmount'ta temizler.
+ */
+function StudioEnvironment() {
+  const { gl, scene, invalidate } = useThree();
+
+  useEffect(() => {
+    const pmremGenerator = new THREE.PMREMGenerator(gl);
+    pmremGenerator.compileEquirectangularShader();
+    const roomEnv = new RoomEnvironment();
+    const envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+
+    scene.environment = envTarget.texture;
+    scene.environmentIntensity = 0.52;
+    invalidate();
+
+    return () => {
+      if (scene.environment === envTarget.texture) {
+        scene.environment = null;
+      }
+      roomEnv.dispose();
+      envTarget.dispose();
+      pmremGenerator.dispose();
+    };
+  }, [gl, scene, invalidate]);
+
+  return null;
+}
 
 /**
  * WebGL bağlam kaybı / kurtarma olaylarını React StrictMode güvenli biçimde dinler.
@@ -63,7 +95,7 @@ export function AnatomyCanvas() {
   }
 
   return (
-    <div className="anatomy-canvas-host relative h-full w-full overflow-hidden bg-[radial-gradient(circle_at_50%_42%,#16243a_0%,#0b1322_56%,#050912_100%)]">
+    <div className="anatomy-canvas-host relative h-full w-full overflow-hidden bg-[radial-gradient(circle_at_50%_40%,#142033_0%,#0a111f_58%,#050912_100%)]">
       <Canvas
         dpr={[1, 1.5]}
         shadows={false}
@@ -78,23 +110,25 @@ export function AnatomyCanvas() {
         onCreated={({ gl }) => {
           gl.setClearColor(0x000000, 0);
           gl.toneMapping = THREE.ACESFilmicToneMapping;
-          gl.toneMappingExposure = 1.08;
+          gl.toneMappingExposure = 1.05;
         }}
       >
-        {/* 3 noktalı tıbbi stüdyo aydınlatması (kemik çıkıntı ve derinlik kontrastı için) */}
-        <ambientLight intensity={0.22} color="#dbeafe" />
-        <hemisphereLight args={['#e2eeff', '#0f172a', 0.52]} />
-        {/* Ana yönlü ışık (ön-sağ-üst sıcak nötr) */}
-        <directionalLight position={[3.6, 5.2, 4.4]} intensity={1.75} color="#fff9ee" />
-        {/* Yan dolgu ışığı (sol-ön soğuk nötr — yüzey kıvrımlarını belirginleştirir) */}
-        <directionalLight position={[-4.4, 2.2, 2.6]} intensity={0.72} color="#bae6fd" />
-        {/* Arka kenar / rim ışığı (silüeti koyu laboratuvar arka planından ayırır) */}
-        <directionalLight position={[0.4, 3.2, -5.2]} intensity={1.15} color="#93c5fd" />
+        {/* Stüdyo ortam yansıması (IBL) ile dengelenmiş 3 noktalı tıbbi ışık */}
+        <StudioEnvironment />
+        <ambientLight intensity={0.14} color="#dbeafe" />
+        <hemisphereLight args={['#e6f0ff', '#0f172a', 0.36]} />
+        {/* Ana yönlü ışık (ön-sağ-üst sıcak nötr — kemik çıkıntı gölgelendirmesi) */}
+        <directionalLight position={[3.6, 5.2, 4.4]} intensity={1.38} color="#fff7ea" />
+        {/* Yan dolgu ışığı (sol-ön soğuk nötr — kas lif derinliği) */}
+        <directionalLight position={[-4.4, 2.2, 2.6]} intensity={0.56} color="#bae6fd" />
+        {/* Arka kenar / rim ışığı (silüet ayrımı) */}
+        <directionalLight position={[0.4, 3.2, -5.2]} intensity={0.92} color="#93c5fd" />
 
         <WebGLContextMonitor />
         <CameraRig />
         <SkeletonModel />
         <MusclesModel />
+        <InsertionsModel />
         <SceneInteraction />
       </Canvas>
     </div>
