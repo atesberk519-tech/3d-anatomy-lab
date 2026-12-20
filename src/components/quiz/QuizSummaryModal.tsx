@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Award,
   Check,
@@ -18,6 +18,8 @@ import {
 import type { QuizPoolCandidate } from '../../store/useQuizStore';
 import { useProgressStore } from '../../store/useProgressStore';
 import { useViewerStore } from '../../store/useViewerStore';
+import { PronounceButton } from '../PronounceButton';
+import { stopPronunciation } from '../../utils/pronunciation';
 
 function formatDuration(ms: number): string {
   const totalSec = Math.max(0, Math.round(ms / 1000));
@@ -50,6 +52,15 @@ export function QuizSummaryModal() {
   const toggleNerveStarred = useProgressStore((s) => s.toggleNerveStarred);
 
   const [starredAllDone, setStarredAllDone] = useState(false);
+
+  useEffect(() => {
+    if (stage !== 'summary') {
+      stopPronunciation();
+    }
+    return () => {
+      stopPronunciation();
+    };
+  }, [stage]);
 
   if (stage !== 'summary') return null;
 
@@ -213,6 +224,11 @@ export function QuizSummaryModal() {
                       </div>
 
                       <div className="flex shrink-0 items-center gap-1">
+                        <PronounceButton
+                          text={formatEntityLabel(item.system, item.id, 'latin')}
+                          size="sm"
+                          tone="sky"
+                        />
                         <button
                           type="button"
                           onClick={() => toggleEntityStar(item)}

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import {
   AlertTriangle,
@@ -48,6 +48,8 @@ import { AUXILIARY_STRUCTURES } from '../../data/meshMap';
 import { getLandmarksForSelection } from '../../data/landmarks';
 import { useViewerStore } from '../../store/useViewerStore';
 import { useProgressStore } from '../../store/useProgressStore';
+import { PronounceButton } from '../PronounceButton';
+import { stopPronunciation } from '../../utils/pronunciation';
 import type { AnatomicalSide, MuscleMeshCategory } from '../../types/anatomy';
 
 interface BoneInfoPanelProps {
@@ -172,6 +174,26 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
   const [copiedMesh, setCopiedMesh] = useState(false);
   const [showLandmarksTab, setShowLandmarksTab] = useState(false);
   const dragStartRef = useRef<{ y: number; pointerId: number } | null>(null);
+
+  // Seçim değiştiğinde veya bilgi paneli kapandığında devam eden telaffuzu otomatik durdur
+  useEffect(() => {
+    stopPronunciation();
+  }, [
+    selectedSystem,
+    selectedBoneId,
+    selectedMuscleId,
+    selectedJointId,
+    selectedNerveId,
+    selectedAuxiliaryId,
+    selectedMeshName,
+    selectedLandmarkId,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      stopPronunciation();
+    };
+  }, []);
 
   const selectionLandmarks = useMemo(
     () =>
@@ -378,6 +400,32 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
                       ? getMuscleCategoryLabel(selectedMuscleMeshCategory)
                       : selectedMeshName || '';
 
+  const pronounceableLatin: string | null = activeLandmark
+    ? activeLandmark.nameLa
+    : isInsertionSelection
+      ? muscle?.nameLa ?? null
+      : joint
+        ? joint.nameLa
+        : nerve
+          ? nerve.nameLa
+          : muscle
+            ? muscle.nameLa
+            : bone
+              ? bone.nameLa
+              : auxiliary
+                ? auxiliary.nameLa
+                : null;
+
+  const pronounceTone: 'sky' | 'rose' | 'teal' | 'amber' = activeLandmark
+    ? 'sky'
+    : joint
+      ? 'teal'
+      : nerve
+        ? 'amber'
+        : muscle
+          ? 'rose'
+          : 'sky';
+
   const handleCopyMeshName = async () => {
     if (!selectedMeshName) return;
     try {
@@ -502,36 +550,46 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
           <div className="px-3 pb-2">
             {/* Üst satır: Numara + Türkçe/Latince Ad + < / > Oklar + Pin Kapat / Aç / Temizle */}
             <div className="flex min-h-[42px] items-center justify-between gap-1.5">
-              <button
-                type="button"
-                onClick={() => setSheetState('half')}
-                className="flex min-w-0 flex-1 items-center gap-2 py-0.5 text-left"
-                title="Detaylı anatomik bilgiyi aç"
-              >
-                <span className="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-sky-400 px-1 text-[11px] font-bold text-slate-950">
-                  {activeLandmarkIndex >= 0 ? activeLandmarkIndex + 1 : '•'}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-[13px] font-semibold text-slate-50">
-                      {activeLandmark
-                        ? activeLandmark.nameTr ?? activeLandmark.nameEn
-                        : `${bone ? bone.nameTr : primaryTitle} · Çıkıntılar`}
-                    </span>
-                    {shortSideChip && (
-                      <span className="shrink-0 rounded bg-sky-500/20 px-1 py-0.5 text-[10px] font-semibold text-sky-200">
-                        {shortSideChip}
+              <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSheetState('half')}
+                  className="flex min-w-0 flex-1 items-center gap-2 py-0.5 text-left"
+                  title="Detaylı anatomik bilgiyi aç"
+                >
+                  <span className="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-sky-400 px-1 text-[11px] font-bold text-slate-950">
+                    {activeLandmarkIndex >= 0 ? activeLandmarkIndex + 1 : '•'}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-[13px] font-semibold text-slate-50">
+                        {activeLandmark
+                          ? activeLandmark.nameTr ?? activeLandmark.nameEn
+                          : `${bone ? bone.nameTr : primaryTitle} · Çıkıntılar`}
                       </span>
-                    )}
+                      {shortSideChip && (
+                        <span className="shrink-0 rounded bg-sky-500/20 px-1 py-0.5 text-[10px] font-semibold text-sky-200">
+                          {shortSideChip}
+                        </span>
+                      )}
+                    </div>
+                    <p className="truncate text-[11px] italic text-sky-300/90">
+                      {activeLandmark
+                        ? activeLandmark.nameLa ??
+                          (bone ? bone.nameTr : activeLandmark.meshName)
+                        : `${selectionLandmarks.length} temel FTR noktası`}
+                    </p>
                   </div>
-                  <p className="truncate text-[11px] italic text-sky-300/90">
-                    {activeLandmark
-                      ? activeLandmark.nameLa ??
-                        (bone ? bone.nameTr : activeLandmark.meshName)
-                      : `${selectionLandmarks.length} temel FTR noktası`}
-                  </p>
-                </div>
-              </button>
+                </button>
+
+                {activeLandmark?.nameLa && (
+                  <PronounceButton
+                    text={activeLandmark.nameLa}
+                    size="md"
+                    tone="sky"
+                  />
+                )}
+              </div>
 
               <div className="flex shrink-0 items-center gap-1">
                 {selectionLandmarks.length > 0 && (
@@ -608,33 +666,43 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
           </div>
         ) : (
           <div className="flex min-h-[56px] items-center justify-between gap-1.5 px-2.5 pb-2">
-            <button
-              type="button"
-              onClick={() => setSheetState('half')}
-              className="min-w-0 flex-1 py-0.5 text-left"
-              title="Anatomik bilgi panelini aç"
-            >
-              <div className="flex items-center gap-1.5">
-                <span className="truncate text-[13px] font-semibold text-slate-50">
-                  {primaryTitle}
-                </span>
-                {shortSideChip && (
-                  <span className="shrink-0 rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-200">
-                    {shortSideChip}
+            <div className="flex min-w-0 flex-1 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSheetState('half')}
+                className="min-w-0 flex-1 py-0.5 text-left"
+                title="Anatomik bilgi panelini aç"
+              >
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate text-[13px] font-semibold text-slate-50">
+                    {primaryTitle}
                   </span>
-                )}
-              </div>
-              <p className="truncate text-[11px] italic text-sky-300/90">
-                {secondaryTitle}
-              </p>
-            </button>
+                  {shortSideChip && (
+                    <span className="shrink-0 rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-200">
+                      {shortSideChip}
+                    </span>
+                  )}
+                </div>
+                <p className="truncate text-[11px] italic text-sky-300/90">
+                  {secondaryTitle}
+                </p>
+              </button>
+
+              {pronounceableLatin && (
+                <PronounceButton
+                  text={pronounceableLatin}
+                  size="md"
+                  tone={pronounceTone}
+                />
+              )}
+            </div>
 
             <div className="flex shrink-0 items-center gap-1">
               {isInsertionSelection && muscle && (
                 <button
                   type="button"
                   onClick={() => jumpFromInsertionToMuscle(muscle.id)}
-                  className="inline-flex h-9 items-center gap-1 rounded-xl border border-rose-400/50 bg-rose-500/20 px-2.5 text-[11px] font-semibold text-rose-100 transition-colors hover:bg-rose-500/30"
+                  className="inline-flex h-8 items-center gap-1 rounded-xl border border-rose-400/50 bg-rose-500/20 px-2 text-[11px] font-semibold text-rose-100 transition-colors hover:bg-rose-500/30 sm:h-9 sm:px-2.5"
                 >
                   <span>Kası Göster</span>
                 </button>
@@ -650,7 +718,7 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
                     aria-pressed={showSelectedLandmarks}
                     aria-label={`Çıkıntıları göster (${selectionLandmarks.length} nokta)`}
                     title={`Çıkıntılar (${selectionLandmarks.length})`}
-                    className="inline-flex h-9 items-center gap-1 rounded-xl border border-sky-500/40 bg-sky-500/12 px-2 text-xs font-semibold text-sky-200 transition-colors hover:bg-sky-500/25"
+                    className="inline-flex h-8 items-center gap-1 rounded-xl border border-sky-500/40 bg-sky-500/12 px-1.5 text-xs font-semibold text-sky-200 transition-colors hover:bg-sky-500/25 sm:h-9 sm:px-2"
                   >
                     <MapPin className="h-3.5 w-3.5 shrink-0 text-sky-400" />
                     <span className="text-[11px] tabular-nums">
@@ -666,7 +734,7 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
                   aria-pressed={isIsolated}
                   aria-label={isIsolated ? 'İzolasyonu kapat' : 'Yapıyı izole et'}
                   title={isIsolated ? 'İzolasyon Açık' : 'İzole Et'}
-                  className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-colors ${
+                  className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-colors sm:h-9 sm:w-9 ${
                     isIsolated
                       ? 'border-sky-500 bg-sky-600 text-white'
                       : 'border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white'
@@ -682,7 +750,7 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
                   onClick={requestHideSelection}
                   aria-label="Seçili parçayı gizle"
                   title="Gizle"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-amber-400 transition-colors hover:bg-slate-800 hover:text-amber-300"
+                  className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-amber-400 transition-colors hover:bg-slate-800 hover:text-amber-300 sm:h-9 sm:w-9"
                 >
                   <EyeOff className="h-4 w-4" />
                 </button>
@@ -696,7 +764,7 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
                     onClick={reFocusSelected}
                     aria-label="Seçili yapıya odaklan"
                     title="Odaklan"
-                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-sky-400 transition-colors hover:bg-slate-800 hover:text-sky-300"
+                    className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-sky-400 transition-colors hover:bg-slate-800 hover:text-sky-300 sm:h-9 sm:w-9"
                   >
                     <Crosshair className="h-4 w-4" />
                   </button>
@@ -707,7 +775,7 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
                 onClick={handleStepUp}
                 aria-label="Bilgiyi aç"
                 title="Bilgiyi Aç"
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-500/50 bg-sky-600/20 text-sky-200 transition-colors hover:bg-sky-600/35 hover:text-white"
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-sky-500/50 bg-sky-600/20 text-sky-200 transition-colors hover:bg-sky-600/35 hover:text-white sm:h-9 sm:w-9"
               >
                 <ChevronUp className="h-4 w-4" />
               </button>
@@ -717,7 +785,7 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
                 onClick={clearSelection}
                 aria-label="Seçimi temizle"
                 title="Seçimi Temizle"
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-300 transition-colors hover:bg-slate-800 hover:text-white"
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-300 transition-colors hover:bg-slate-800 hover:text-white sm:h-9 sm:w-9"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -796,9 +864,12 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
                 <h2 className="text-base font-semibold leading-snug text-slate-50">
                   {joint.nameTr}
                 </h2>
-                <p className="mt-0.5 text-xs italic text-teal-300/90">
-                  {joint.nameLa}
-                </p>
+                <div className="mt-0.5 flex items-center gap-1.5">
+                  <p className="min-w-0 text-xs italic text-teal-300/90">
+                    {joint.nameLa}
+                  </p>
+                  <PronounceButton text={joint.nameLa} size="sm" tone="teal" />
+                </div>
               </>
             ) : isJointSelection ? (
               <>
@@ -816,9 +887,12 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
                 <h2 className="text-base font-semibold leading-snug text-slate-50">
                   {nerve.nameTr}
                 </h2>
-                <p className="mt-0.5 text-xs italic text-amber-300/95">
-                  {nerve.nameLa} · {nerve.spinalRoots}
-                </p>
+                <div className="mt-0.5 flex items-center gap-1.5">
+                  <p className="min-w-0 text-xs italic text-amber-300/95">
+                    {nerve.nameLa} · {nerve.spinalRoots}
+                  </p>
+                  <PronounceButton text={nerve.nameLa} size="sm" tone="amber" />
+                </div>
               </>
             ) : isNerveSelection ? (
               <>
@@ -834,9 +908,12 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
                 <h2 className="text-base font-semibold leading-snug text-slate-50">
                   {muscle.nameTr}
                 </h2>
-                <p className="mt-0.5 text-xs italic text-rose-300/90">
-                  {muscle.nameLa}
-                </p>
+                <div className="mt-0.5 flex items-center gap-1.5">
+                  <p className="min-w-0 text-xs italic text-rose-300/90">
+                    {muscle.nameLa}
+                  </p>
+                  <PronounceButton text={muscle.nameLa} size="sm" tone="rose" />
+                </div>
               </>
             ) : isMuscleSelection ? (
               <>
@@ -852,18 +929,24 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
                 <h2 className="text-base font-semibold leading-snug text-slate-50">
                   {bone.nameTr}
                 </h2>
-                <p className="mt-0.5 text-xs italic text-sky-300/90">
-                  {bone.nameLa}
-                </p>
+                <div className="mt-0.5 flex items-center gap-1.5">
+                  <p className="min-w-0 text-xs italic text-sky-300/90">
+                    {bone.nameLa}
+                  </p>
+                  <PronounceButton text={bone.nameLa} size="sm" tone="sky" />
+                </div>
               </>
             ) : auxiliary ? (
               <>
                 <h2 className="text-base font-semibold leading-snug text-slate-50">
                   {auxiliary.nameTr}
                 </h2>
-                <p className="mt-0.5 text-xs italic text-sky-300/90">
-                  {auxiliary.nameLa}
-                </p>
+                <div className="mt-0.5 flex items-center gap-1.5">
+                  <p className="min-w-0 text-xs italic text-sky-300/90">
+                    {auxiliary.nameLa}
+                  </p>
+                  <PronounceButton text={auxiliary.nameLa} size="sm" tone="sky" />
+                </div>
               </>
             ) : (
               <>
@@ -1277,7 +1360,12 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
                 {muscle ? muscle.nameTr : selectedPartLabel || selectedMeshName}
               </p>
               {muscle && (
-                <p className="text-xs italic text-slate-300">{muscle.nameLa}</p>
+                <div className="mt-0.5 flex items-center gap-1.5">
+                  <p className="min-w-0 text-xs italic text-slate-300">
+                    {muscle.nameLa}
+                  </p>
+                  <PronounceButton text={muscle.nameLa} size="xs" tone="rose" />
+                </div>
               )}
               {selectedPartLabel && muscle && (
                 <p className="mt-1 text-[11px] text-slate-400">
@@ -1285,62 +1373,7 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
                 </p>
               )}
 
-              {isInsertionSelection && !muscle ? (
-              <>
-                <h2 className="text-base font-semibold leading-snug text-slate-50">
-                  {selectedPartLabel || selectedMeshName || 'Kas Tutunma İzi'}
-                </h2>
-                <p
-                  className={`mt-0.5 text-xs font-medium ${
-                    selectedInsertionType === 'origin'
-                      ? 'text-red-300'
-                      : 'text-blue-300'
-                  }`}
-                >
-                  {selectedInsertionType === 'origin'
-                    ? 'Origo · Başlangıç Tutunması'
-                    : 'Insertio · Sonlanma Tutunması'}
-                </p>
-              </>
-            ) : joint ? (
-              <>
-                <h2 className="text-base font-semibold leading-snug text-slate-50">
-                  {joint.nameTr}
-                </h2>
-                <p className="mt-0.5 text-xs italic text-teal-300/90">
-                  {joint.nameLa}
-                </p>
-              </>
-            ) : isJointSelection ? (
-              <>
-                <h2 className="text-base font-semibold leading-snug text-slate-50">
-                  {selectedPartLabel || selectedMeshName || 'Eklem / Bağ Yapısı'}
-                </h2>
-                <p className="mt-0.5 text-xs text-teal-300/85">
-                  {selectedJointType
-                    ? JOINT_TYPE_LABELS[selectedJointType]
-                    : 'Eklem ve Bağ Yapısı'}
-                </p>
-              </>
-            ) : nerve ? (
-              <>
-                <h2 className="text-base font-semibold leading-snug text-slate-50">
-                  {nerve.nameTr}
-                </h2>
-                <p className="mt-0.5 text-xs italic text-amber-300/95">
-                  {nerve.nameLa} · {nerve.spinalRoots}
-                </p>
-              </>
-            ) : isNerveSelection ? (
-              <>
-                <h2 className="text-base font-semibold leading-snug text-slate-50">
-                  {selectedPartLabel || selectedMeshName || 'Sinir Yapısı'}
-                </h2>
-                <p className="mt-0.5 text-xs text-amber-300/85">
-                  Periferik Sinir Sistemi
-                </p>
-              </>
-            ) : muscle ? (
+              {muscle ? (
                 <button
                   type="button"
                   onClick={() => jumpFromInsertionToMuscle(muscle.id)}
@@ -1573,9 +1606,16 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
                     {activeLandmark.nameTr ?? activeLandmark.nameEn}
                   </p>
                   {activeLandmark.nameLa && (
-                    <p className="text-xs italic text-sky-200/95">
-                      {activeLandmark.nameLa}
-                    </p>
+                    <div className="mt-0.5 flex items-center gap-1.5">
+                      <p className="min-w-0 text-xs italic text-sky-200/95">
+                        {activeLandmark.nameLa}
+                      </p>
+                      <PronounceButton
+                        text={activeLandmark.nameLa}
+                        size="xs"
+                        tone="sky"
+                      />
+                    </div>
                   )}
                   {activeLandmark.nameTr && (
                     <p className="mt-0.5 text-[11px] text-sky-200/70">

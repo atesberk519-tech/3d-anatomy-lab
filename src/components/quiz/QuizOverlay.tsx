@@ -12,8 +12,14 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { getQuizSystemBadge, useQuizStore } from '../../store/useQuizStore';
+import {
+  formatEntityLabel,
+  getQuizSystemBadge,
+  useQuizStore,
+} from '../../store/useQuizStore';
 import { useViewerStore } from '../../store/useViewerStore';
+import { PronounceButton } from '../PronounceButton';
+import { stopPronunciation } from '../../utils/pronunciation';
 
 export function QuizOverlay() {
   const stage = useQuizStore((s) => s.stage);
@@ -44,6 +50,17 @@ export function QuizOverlay() {
 
   const question = questions[currentIndex];
   const isLastQuestion = currentIndex >= questions.length - 1;
+
+  // Yeni soruya geçildiğinde veya sınavdan çıkıldığında devam eden telaffuzu durdur
+  useEffect(() => {
+    stopPronunciation();
+  }, [stage, currentIndex]);
+
+  useEffect(() => {
+    return () => {
+      stopPronunciation();
+    };
+  }, []);
 
   useEffect(() => {
     if (stage !== 'active' || config.timerSeconds <= 0) {
@@ -80,6 +97,14 @@ export function QuizOverlay() {
 
   const isMultipleChoice = config.mode !== 'find_on_3d';
   const systemBadge = getQuizSystemBadge(question.system);
+  const targetLatinName = formatEntityLabel(
+    question.system,
+    question.targetId,
+    'latin',
+  );
+  const showPromptPronounce =
+    config.mode === 'find_on_3d' &&
+    (config.nameFormat === 'both' || config.nameFormat === 'latin');
 
   return (
     <>
@@ -175,12 +200,17 @@ export function QuizOverlay() {
                 <span>{systemBadge} 3D katmanı hazırlanıyor…</span>
               </p>
             ) : config.mode === 'find_on_3d' ? (
-              <p className="text-xs leading-snug text-slate-300 sm:text-sm">
-                <span className="text-slate-400">3D modelde bulun: </span>
-                <strong className="font-semibold text-white">
-                  {question.promptText}
-                </strong>
-              </p>
+              <div className="flex items-center gap-1.5">
+                <p className="min-w-0 flex-1 text-xs leading-snug text-slate-300 sm:text-sm">
+                  <span className="text-slate-400">3D modelde bulun: </span>
+                  <strong className="font-semibold text-white">
+                    {question.promptText}
+                  </strong>
+                </p>
+                {showPromptPronounce && (
+                  <PronounceButton text={targetLatinName} size="xs" tone="sky" />
+                )}
+              </div>
             ) : (
               <p className="text-xs leading-snug text-slate-100 sm:text-sm">
                 {question.promptText}
@@ -210,7 +240,17 @@ export function QuizOverlay() {
                   <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
                 )}
                 <div className="min-w-0 text-xs leading-snug">
-                  <p className="font-semibold">{currentAnswer.feedbackTitle}</p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <p className="font-semibold">{currentAnswer.feedbackTitle}</p>
+                    <span className="text-[11px] italic opacity-85">
+                      · {targetLatinName}
+                    </span>
+                    <PronounceButton
+                      text={targetLatinName}
+                      size="xs"
+                      tone={currentAnswer.status === 'correct' ? 'teal' : 'amber'}
+                    />
+                  </div>
                   <p className="mt-0.5 line-clamp-2 opacity-90">
                     {currentAnswer.feedbackDetail}
                   </p>

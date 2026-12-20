@@ -25,6 +25,7 @@ import { BoneInfoPanel } from '../panels/BoneInfoPanel';
 import { QuizSetupModal } from '../quiz/QuizSetupModal';
 import { QuizOverlay } from '../quiz/QuizOverlay';
 import { QuizSummaryModal } from '../quiz/QuizSummaryModal';
+import { AITeacherBar } from '../AITeacherBar';
 
 function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState<boolean>(() => {
@@ -207,9 +208,10 @@ export function AppShell() {
 
           <LoadingOverlay />
 
-          {/* Normal laboratuvar üst yığını: Bölgesel Odak + Origo/Insertio + Düzlem Rehberi + Palpasyon + HiddenMeshesPill */}
+          {/* Normal laboratuvar üst yığını: AI Öğretmen + Bölgesel Odak + Origo/Insertio + Düzlem Rehberi + Palpasyon + HiddenMeshesPill */}
           {!isQuizActive && (
             <div className="pointer-events-none absolute top-2.5 right-2.5 left-2.5 z-10 flex flex-col items-center gap-1.5 sm:top-3 sm:right-4 sm:left-4">
+              <AITeacherBar />
               {activeRegionFocus !== 'all' && (
                 <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-sky-400/45 bg-slate-950/85 px-3 py-1 text-[11px] text-sky-100 shadow-xl backdrop-blur-md">
                   <span>

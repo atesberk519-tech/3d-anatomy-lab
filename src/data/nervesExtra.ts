@@ -183,4 +183,19 @@ export const EXTRA_NERVES_DATA: NerveStructure[] = [
     clinicalRelevance:
       'Hasarında merdiven çıkma, sandalyeden kalkma ve koşmada kalça ekstansiyon gücü belirgin düşer ("gluteus maximus lurch" yürüyüşü).',
   },
+  {
+    id: 'n_obturatorius_internus',
+    nameTr: 'Obturatorius İnternus Siniri (Sakral Pleksus Dalı)',
+    nameLa: 'Nervus musculi obturatorii interni',
+    aliases: ['obturator internus', 'gemellus superior', 'sakral pleksus motor dalı'],
+    plexus: 'sacral',
+    spinalRoots: 'L5–S2',
+    nerveType: 'motor',
+    courseSummary:
+      'Sakral pleksusun doğrudan motor dalıdır (siyatik sinirden ayrılmaz); foramen infrapiriforme’den çıkıp spina ischiadica etrafından dönerek foramen ischiadicum minus yoluyla m. obturatorius internus’a girer.',
+    innervatedMuscleIds: ['deep_hip_external_rotators'],
+    sensoryArea: 'Saf motor sinirdir.',
+    clinicalRelevance:
+      'Derin gluteal sendrom ve pelvik travmalarda kalça dış rotasyon stabilizasyonunda rol oynayan m. obturatorius internus ve m. gemellus superior’u innerve eder.',
+  },
 ];

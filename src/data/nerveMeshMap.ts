@@ -183,8 +183,8 @@ const CORE_NERVE_RULES: Array<{ nerveId: string; pattern: RegExp }> = [
     pattern: /\bshort\s+head\s+of\s+biceps\s+femoris\b/,
   },
   {
-    nerveId: 'n_ischiadicus',
-    pattern: /\b(long\s+head\s+of\s+biceps\s+femoris|obturator\s+internus)\b/,
+    nerveId: 'n_obturatorius_internus',
+    pattern: /\bobturator\s+internus\b/,
   },
   {
     nerveId: 'n_fibularis_profundus',
@@ -197,7 +197,7 @@ const CORE_NERVE_RULES: Array<{ nerveId: string; pattern: RegExp }> = [
   {
     nerveId: 'n_tibialis',
     pattern:
-      /\b(gastrocnemius|calcaneal\s+tendon|flexor\s+(digitorum|hallucis)\s+(longus|brevis)|abductor\s+hallucis|(abductor|flexor)\s+digiti\s+minimi\s+of\s+foot|adductor\s+hallucis)\b/,
+      /\b(long\s+head\s+of\s+biceps\s+femoris|gastrocnemius|calcaneal\s+tendon|flexor\s+(digitorum|hallucis)\s+(longus|brevis)|abductor\s+hallucis|(abductor|flexor)\s+digiti\s+minimi\s+of\s+foot|adductor\s+hallucis)\b/,
   },
 ];
 

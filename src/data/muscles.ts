@@ -1270,7 +1270,8 @@ export const CORE_MUSCLES_DATA: MuscleStructure[] = [
       'Uyluğun medial kompartmanını oluşturan, bacağı orta hatta çeken ve yürüyüşte frontal denge sağlayan güçlü kas grubudur.',
     origo: 'Ramus inferior ossis pubis, ramus ossis ischii ve tuber ischiadicum (adductor magnus hamstring parçası).',
     insertio: 'Femur linea aspera ve tuberculum adductorium.',
-    innervation: 'N. obturatorius (L2–L4); Adductor magnus arka parçası n. tibialis; Pectineus ağırlıklı n. femoralis.',
+    innervation:
+      'N. obturatorius (L2–L4); Adductor magnus iskiyokondiler (hamstring) parçası: N. tibialis (N. ischiadicus); Pectineus: esas olarak N. femoralis (bazı bireylerde N. obturatorius katkısı).',
     actions: [
       'Güçlü kalça adduksiyonu',
       'Kalça fleksiyonuna (longus/brevis/pectineus) ve ekstansiyonuna (magnus arka parça) katkı',

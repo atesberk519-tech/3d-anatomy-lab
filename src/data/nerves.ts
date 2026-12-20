@@ -165,10 +165,15 @@ export const CORE_NERVES_DATA: NerveStructure[] = [
       'Humerus arka yüzündeki sulcus nervi radialis’ten spiral dönerek lateral epikondil önüne gelir; derin (n. interosseus posterior) ve yüzeyel dallara ayrılır.',
     innervatedMuscleIds: [
       'triceps_brachii',
+      'anconeus',
       'brachioradialis',
       'supinator',
       'extensor_carpi_radialis',
+      'extensor_carpi_ulnaris',
       'extensor_digitorum',
+      'extensor_pollicis_abductor_longus',
+      'extensor_indicis_digiti_minimi',
+      'brachialis',
     ],
     sensoryArea:
       'Kol/ön kol arka yüzü ve el sırtının radial 3,5 parmağı (özellikle 1. web aralığı).',
@@ -187,8 +192,14 @@ export const CORE_NERVES_DATA: NerveStructure[] = [
       'Aksilladan kol iç yanında iner, m. pronator teres’in iki başı arasından geçip el bileğinde karpal tünelden ele girer.',
     innervatedMuscleIds: [
       'pronator_teres',
+      'pronator_quadratus',
       'flexor_carpi_radialis',
+      'palmaris_longus',
+      'flexor_digitorum_superficialis',
+      'flexor_digitorum_profundus',
+      'flexor_pollicis_longus',
       'thenar_muscles',
+      'lumbricales_manus',
     ],
     sensoryArea:
       'Avuç içi radial 3,5 parmak (başparmak, işaret, orta ve yüzük parmağı dış yarısı) ve bu parmakların tırnak sırtı.',
@@ -205,7 +216,15 @@ export const CORE_NERVES_DATA: NerveStructure[] = [
     nerveType: 'mixed',
     courseSummary:
       'Dirsekte medial epikondil arkasındaki kübital tünelden geçip ön kolda ulnar kenardan iner ve el bileğinde Guyon kanalından ele girer.',
-    innervatedMuscleIds: ['flexor_carpi_ulnaris', 'interossei_manus'],
+    innervatedMuscleIds: [
+      'flexor_carpi_ulnaris',
+      'flexor_digitorum_profundus',
+      'adductor_pollicis',
+      'hypothenar_muscles',
+      'interossei_manus',
+      'lumbricales_manus',
+      'thenar_muscles',
+    ],
     sensoryArea: 'Elin ulnar 1,5 parmağı (küçük parmak ve yüzük parmağı iç yarısı, palmar ve dorsal).',
     clinicalRelevance:
       'Kübital tünel veya Guyon kanalı tuzaklanmasında 4.–5. parmakta uyuşma, intrinsik kas atrofisi, Froment bulgusu ve "ulnar pençe el" oluşur.',
@@ -289,6 +308,7 @@ export const CORE_NERVES_DATA: NerveStructure[] = [
       'vastus_medialis',
       'vastus_intermedius',
       'sartorius',
+      'adductores_femoris',
     ],
     sensoryArea: 'Uyluk ön-iç yüzü ve n. saphenus aracılığıyla bacak/ayak iç kenarı.',
     clinicalRelevance:
@@ -304,7 +324,11 @@ export const CORE_NERVES_DATA: NerveStructure[] = [
     nerveType: 'mixed',
     courseSummary:
       'M. psoas major medialinden pelvise inip canalis obturatorius’tan uyluk iç (addüktör) kompartmanına çıkar.',
-    innervatedMuscleIds: ['adductores_femoris', 'gracilis'],
+    innervatedMuscleIds: [
+      'adductores_femoris',
+      'gracilis',
+      'deep_hip_external_rotators',
+    ],
     sensoryArea: 'Uyluk iç (medial) yüzünün orta-alt bölümü.',
     clinicalRelevance:
       'Pelvik cerrahi veya sporcularda kronik kasık ağrısı (obturator tuzaklanma) uyluk addüksiyon güçsüzlüğü ve medial uyluk ağrısı yapar.',
@@ -351,7 +375,12 @@ export const CORE_NERVES_DATA: NerveStructure[] = [
     nerveType: 'mixed',
     courseSummary:
       'İnsan vücudunun en kalın siniridir; foramen infrapiriforme’den (m. piriformis altından) çıkıp uyluk arkasında iner ve popliteal fossa üstünde n. tibialis ile n. fibularis communis’e ayrılır.',
-    innervatedMuscleIds: ['biceps_femoris', 'semitendinosus', 'semimembranosus'],
+    innervatedMuscleIds: [
+      'biceps_femoris',
+      'semitendinosus',
+      'semimembranosus',
+      'adductores_femoris',
+    ],
     sensoryArea: 'Dalları aracılığıyla diz altı bacak ve ayağın (medial safen şerit hariç) neredeyse tamamı.',
     clinicalRelevance:
       'L4–S1 disk hernisi, piriformis sendromu veya yanlış gluteal enjeksiyonla zedelenir; Düz Bacak Kaldırma (Lasègue) ve Slump testleri pozitiftir.',
@@ -367,12 +396,19 @@ export const CORE_NERVES_DATA: NerveStructure[] = [
     courseSummary:
       'Popliteal fossadan bacak arka kompartmanına iner, iç malleol arkasındaki tarsal tünelden geçip n. plantaris medialis ve lateralis dallarına ayrılır.',
     innervatedMuscleIds: [
+      'biceps_femoris',
+      'semitendinosus',
+      'semimembranosus',
+      'adductores_femoris',
       'gastrocnemius',
       'soleus',
-      'tibialis_posterior',
+      'plantaris',
       'popliteus',
+      'tibialis_posterior',
+      'flexor_digitorum_hallucis_longus',
       'abductor_hallucis',
       'flexor_digitorum_brevis',
+      'intrinsic_foot_muscles',
     ],
     sensoryArea: 'Ayak tabanının tamamı ve topuk derisi.',
     clinicalRelevance:
@@ -388,10 +424,15 @@ export const CORE_NERVES_DATA: NerveStructure[] = [
     nerveType: 'mixed',
     courseSummary:
       'Popliteal fossa dış kenarından inip fibula boynunu (collum fibulae) cilt altında çok yüzeyel biçimde dolanarak derin ve yüzeyel dallarına ayrılır.',
-    innervatedMuscleIds: ['biceps_femoris', 'tibialis_anterior', 'fibularis_longus_brevis'],
+    innervatedMuscleIds: [
+      'biceps_femoris',
+      'tibialis_anterior',
+      'extensor_digitorum_hallucis_longus',
+      'fibularis_longus_brevis',
+    ],
     sensoryArea: 'Bacak ön-dış yüzü ve ayak sırtı.',
     clinicalRelevance:
-      'Alt ekstremitede en sık yaralanan sinirdir (fibula boynunda alçı/bacak bacak üstüne atma basısı); "düşük ayak" (foot drop) ve stepaj yürüyüşü yapar.',
+      'Alt ekstremitede en sık yaralanan sinirdir (fibula boynunda alçı/bacak bacak üstüne atma basısı); dorsifleksiyon ve eversiyon kaybı ile "düşük ayak" (foot drop) ve stepaj yürüyüşü yapar.',
   },
   {
     id: 'n_fibularis_profundus',
@@ -403,7 +444,11 @@ export const CORE_NERVES_DATA: NerveStructure[] = [
     nerveType: 'mixed',
     courseSummary:
       'Bacak ön kompartmanında membrana interossea önünde iner ve ekstansör retinakulum altından ayak sırtına geçer.',
-    innervatedMuscleIds: ['tibialis_anterior'],
+    innervatedMuscleIds: [
+      'tibialis_anterior',
+      'extensor_digitorum_hallucis_longus',
+      'intrinsic_foot_muscles',
+    ],
     sensoryArea: '1. ve 2. ayak parmağı arasındaki küçük web aralığı.',
     clinicalRelevance:
       'Ön kompartman sendromunda veya sıkı ayakkabı bağcığı basısında (anterior tarsal tünel) dorsifleksiyon kaybı ve 1. web aralığında uyuşma görülür.',

@@ -269,7 +269,8 @@ export function isNerveInRegionFocus(
         nerve.id === 'n_ischiadicus' ||
         nerve.id === 'n_gluteus_superior' ||
         nerve.id === 'n_gluteus_inferior' ||
-        nerve.id === 'n_pudendus_post_fem_cut'
+        nerve.id === 'n_pudendus_post_fem_cut' ||
+        nerve.id === 'n_obturatorius_internus'
       );
     case 'lower_limb':
       return nerve.plexus === 'lumbar' || nerve.plexus === 'sacral';

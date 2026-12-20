@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { useViewerStore } from '../store/useViewerStore';
 import { useQuizStore } from '../store/useQuizStore';
+import { useAITeacherStore } from '../store/useAITeacherStore';
+import { handleOralExamSceneClick } from '../hooks/useOralExam';
 import { resolveMeshToBone } from '../data/meshMap';
 import { resolveMuscleMesh } from '../data/muscleMeshMap';
 import { resolveInsertionMesh } from '../data/insertionMap';
@@ -20,7 +22,7 @@ const TAP_MOVEMENT_THRESHOLD_PX = 7;
  * - Gizli kemik/kas/fasyaları kesinlikle yok sayar; tıklama doğrudan alttaki yapıya geçer.
  */
 export function SceneInteraction() {
-  const { camera, gl } = useThree();
+  const { camera, gl, invalidate } = useThree();
   const hideSelectionSeq = useViewerStore((s) => s.hideSelectionSeq);
   const hideMeshBatch = useViewerStore((s) => s.hideMeshBatch);
 
@@ -324,6 +326,73 @@ export function SceneInteraction() {
           hitMesh.userData.anatomyRawName) ||
         hitMesh.name;
 
+      // A2) AI 3D SÖZLÜ YOKLAMA — normal detay kartını açmadan (spoiler yok!) hedefle karşılaştır
+      const oralExamState = useAITeacherStore.getState().oralExam;
+      if (oralExamState.active && oralExamState.status !== 'summary') {
+        if (oralExamState.status !== 'waiting_click') return;
+
+        // Yanlış tıklamalarda kısa kırmızı görsel geri bildirim için yardımcı
+        const flashMeshRed = (mesh: THREE.Mesh) => {
+          const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+          if (!(mat instanceof THREE.MeshStandardMaterial)) return;
+          const prevEmissive = mat.emissive.clone();
+          const prevIntensity = mat.emissiveIntensity;
+          mat.emissive.set('#ef4444');
+          mat.emissiveIntensity = 0.85;
+          mat.needsUpdate = true;
+          invalidate();
+          window.setTimeout(() => {
+            mat.emissive.copy(prevEmissive);
+            mat.emissiveIntensity = prevIntensity;
+            mat.needsUpdate = true;
+            invalidate();
+          }, 700);
+        };
+
+        let clickedSystem: 'bone' | 'muscle' | 'joint' | 'nerve' = 'bone';
+        let clickedId: string | null = null;
+        if (hitMesh.userData?.anatomySystem === 'nerve') {
+          const rawMatName =
+            typeof hitMesh.userData?.anatomyRawMaterialName === 'string'
+              ? hitMesh.userData.anatomyRawMaterialName
+              : '';
+          clickedSystem = 'nerve';
+          clickedId = resolveNerveMesh(rawName, rawMatName).nerveId;
+        } else if (hitMesh.userData?.anatomySystem === 'joint') {
+          const rawMatName =
+            typeof hitMesh.userData?.anatomyRawMaterialName === 'string'
+              ? hitMesh.userData.anatomyRawMaterialName
+              : '';
+          clickedSystem = 'joint';
+          clickedId = resolveJointMesh(rawName, rawMatName).jointId;
+        } else if (hitMesh.userData?.anatomySystem === 'muscle') {
+          clickedSystem = 'muscle';
+          clickedId = resolveMuscleMesh(rawName).muscleId;
+        } else if (hitMesh.userData?.anatomySystem === 'insertion') {
+          const rawMatName =
+            typeof hitMesh.userData?.anatomyRawMaterialName === 'string'
+              ? hitMesh.userData.anatomyRawMaterialName
+              : '';
+          clickedSystem = 'muscle';
+          clickedId = resolveInsertionMesh(rawName, rawMatName).muscleId;
+        } else {
+          clickedSystem = 'bone';
+          clickedId = resolveMeshToBone(rawName).boneId;
+        }
+
+        const currentTarget = oralExamState.questions[oralExamState.currentIndex];
+        if (
+          !currentTarget ||
+          clickedSystem !== currentTarget.system ||
+          clickedId !== currentTarget.id
+        ) {
+          flashMeshRed(hitMesh);
+        }
+
+        void handleOralExamSceneClick(clickedSystem, clickedId, rawName);
+        return;
+      }
+
       if (hitMesh.userData?.anatomySystem === 'nerve') {
         const rawMatName =
           typeof hitMesh.userData?.anatomyRawMaterialName === 'string'
@@ -397,7 +466,7 @@ export function SceneInteraction() {
       domElement.removeEventListener('pointerup', handlePointerUp);
       domElement.removeEventListener('pointercancel', handlePointerCancel);
     };
-  }, [gl, camera]);
+  }, [gl, camera, invalidate]);
 
   return null;
 }
