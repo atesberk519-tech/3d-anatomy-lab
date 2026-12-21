@@ -101,7 +101,7 @@ export function AnatomyCanvas() {
   }
 
   return (
-    <div className="anatomy-canvas-host relative h-full w-full overflow-hidden bg-[radial-gradient(circle_at_50%_40%,#142033_0%,#0a111f_58%,#050912_100%)]">
+    <div className="anatomy-canvas-host relative h-full w-full touch-none overflow-hidden bg-[radial-gradient(circle_at_50%_40%,#142033_0%,#0a111f_58%,#050912_100%)]">
       <Canvas
         dpr={[1, 1.5]}
         shadows={false}

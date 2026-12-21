@@ -292,7 +292,16 @@ export default async function handler(
   req: MinimalIncomingMessage,
   res: MinimalServerResponse,
 ): Promise<void> {
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.setHeader('Allow', 'POST, OPTIONS');
+    res.end();
+    return;
+  }
+
   if (req.method !== 'POST') {
+    res.statusCode = 405;
+    res.setHeader('Allow', 'POST, OPTIONS');
     sendJson(res, 405, {
       error: 'Yalnızca POST istekleri desteklenir.',
       code: 'METHOD_NOT_ALLOWED',

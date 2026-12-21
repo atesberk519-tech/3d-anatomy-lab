@@ -41,5 +41,29 @@ export default defineConfig(({ mode }) => {
         },
       },
     ],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            if (
+              id.includes('node_modules/three/') ||
+              id.includes('node_modules/@react-three/') ||
+              id.includes('node_modules/three-mesh-bvh/')
+            ) {
+              return 'three-vendor';
+            }
+            if (
+              id.includes('node_modules/react/') ||
+              id.includes('node_modules/react-dom/') ||
+              id.includes('node_modules/zustand/')
+            ) {
+              return 'react-vendor';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
   };
 });

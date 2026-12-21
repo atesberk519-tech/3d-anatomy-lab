@@ -272,7 +272,13 @@ export function useOralExam() {
     const targets = pickOralExamTargets(5);
     if (targets.length === 0) return;
 
-    useViewerStore.getState().clearClinicalMode(true);
+    const studyState = useStudyStore.getState();
+    if (studyState.bellExam.stage === 'active') {
+      studyState.closeBellExam(false);
+    }
+    const vs = useViewerStore.getState();
+    vs.setClippingEnabled(false);
+    vs.clearClinicalMode(true);
     setCollapsed(false);
     setError(null, null);
     updateOralExam({

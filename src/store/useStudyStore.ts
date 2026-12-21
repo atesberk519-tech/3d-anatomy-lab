@@ -1,10 +1,12 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import type { StateStorage } from 'zustand/middleware';
 import type { ClippingAxis } from '../types/anatomy';
 import { applyLiveCameraPose, getLiveCameraPose } from '../scene/cameraBridge';
 import { sceneRegistry } from '../scene/sceneRegistry';
 import { useViewerStore } from './useViewerStore';
 import { useAITeacherStore } from './useAITeacherStore';
+import { useQuizStore } from './useQuizStore';
 import type { AnswerVerdict, StudyEntitySystem } from '../utils/answerMatcher';
 import { BONES_BY_ID } from '../data/bones';
 import { MUSCLES_BY_ID } from '../data/muscles';
@@ -405,6 +407,30 @@ const INITIAL_BELL_EXAM: BellExamState = {
   savedSnapshot: null,
 };
 
+const safeLocalStorage: StateStorage = {
+  getItem: (name) => {
+    try {
+      return typeof window !== 'undefined' ? window.localStorage.getItem(name) : null;
+    } catch {
+      return null;
+    }
+  },
+  setItem: (name, value) => {
+    try {
+      if (typeof window !== 'undefined') window.localStorage.setItem(name, value);
+    } catch {
+      // Gizli sekme veya kota hatasında sessizce geç
+    }
+  },
+  removeItem: (name) => {
+    try {
+      if (typeof window !== 'undefined') window.localStorage.removeItem(name);
+    } catch {
+      // Sessizce geç
+    }
+  },
+};
+
 export const useStudyStore = create<StudyStoreState>()(
   persist(
     (set, get) => ({
@@ -588,8 +614,17 @@ export const useStudyStore = create<StudyStoreState>()(
 
       startBellExam: (stations, config) => {
         if (stations.length === 0) return;
+        // Çapraz mod temizliği: AI sözlü yoklama, pratik sınav, klinik mod ve kesit askıya alınır
+        const aiState = useAITeacherStore.getState();
+        if (aiState.oralExam.active) {
+          aiState.resetOralExam();
+        }
+        aiState.setCollapsed(true);
+        const quizState = useQuizStore.getState();
+        if (quizState.stage === 'active') {
+          quizState.closeQuiz();
+        }
         useViewerStore.getState().clearClinicalMode(false);
-        useAITeacherStore.getState().setCollapsed(true);
         const savedSnapshot = captureSnapshot();
         ensureLayerForStation(stations[0]);
         set({
@@ -666,6 +701,7 @@ export const useStudyStore = create<StudyStoreState>()(
     }),
     {
       name: 'anatomy_lab_study_v1',
+      storage: createJSONStorage(() => safeLocalStorage),
       partialize: (state) => ({
         savedViews: state.savedViews,
         studyLists: state.studyLists,

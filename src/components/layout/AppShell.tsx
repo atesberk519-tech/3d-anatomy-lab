@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import {
   AlertCircle,
   Camera,
@@ -29,7 +29,10 @@ import { QuizSummaryModal } from '../quiz/QuizSummaryModal';
 import { AITeacherBar } from '../AITeacherBar';
 import { DissectionToolbar } from '../DissectionToolbar';
 import { ActiveClinicalBanner } from '../ActiveClinicalBanner';
-import { BellExamMode } from '../BellExamMode';
+
+const BellExamMode = lazy(() =>
+  import('../BellExamMode').then((m) => ({ default: m.BellExamMode })),
+);
 
 function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState<boolean>(() => {
@@ -458,8 +461,10 @@ export function AppShell() {
       <QuizSetupModal />
       <QuizSummaryModal />
 
-      {/* FAZ 5 — 45 sn Yazılı Zil Sınavı */}
-      <BellExamMode />
+      {/* FAZ 5 — 45 sn Yazılı Zil Sınavı (Lazy Chunk) */}
+      <Suspense fallback={null}>
+        <BellExamMode />
+      </Suspense>
     </div>
   );
 }
