@@ -9,6 +9,10 @@ import { useQuizStore } from '../store/useQuizStore';
 import { MUSCLES_BY_ID } from '../data/muscles';
 import { resolveMuscleMesh } from '../data/muscleMeshMap';
 import { isMuscleInRegionFocus } from '../data/regionFocus';
+import {
+  XRAY_OPACITY,
+  evaluateDissectionVisibility,
+} from '../utils/dissectionVisibility';
 import { buildGeometryBvh, ensureBvhPatched } from '../utils/bvhSetup';
 import {
   applyMaterialTint,
@@ -78,6 +82,12 @@ export function MusclesModel() {
   const focusRequestSeq = useViewerStore((s) => s.focusRequestSeq);
   const activeRegionFocus = useViewerStore((s) => s.activeRegionFocus);
   const quizFocusRequest = useViewerStore((s) => s.quizFocusRequest);
+  const hiddenIds = useViewerStore((s) => s.hiddenIds);
+  const fadedIds = useViewerStore((s) => s.fadedIds);
+  const isolatedIds = useViewerStore((s) => s.isolatedIds);
+  const keepSkeletonOnIsolate = useViewerStore((s) => s.keepSkeletonOnIsolate);
+  const selectedIds = useViewerStore((s) => s.selectedIds);
+  const musclePeelLevel = useViewerStore((s) => s.musclePeelLevel);
 
   const setMusclesStatus = useViewerStore((s) => s.setMusclesStatus);
   const setMusclesLoadProgress = useViewerStore((s) => s.setMusclesLoadProgress);
@@ -381,16 +391,36 @@ export function MusclesModel() {
     const selectedBox = new THREE.Box3();
     let selectedCount = 0;
 
+    const selectedIdSet = new Set(selectedIds);
+    const dissectionRules = {
+      hiddenIds,
+      fadedIds,
+      isolatedIds,
+      keepSkeletonOnIsolate,
+      musclePeelLevel,
+    };
+
     for (const item of indexed) {
       const isUserHidden = hiddenSet.has(item.meshName);
       const isFasciaHidden = item.category === 'fascia' && !showFascia;
       const inRegion = isMuscleInRegionFocus(item.muscleId, activeRegionFocus);
+      const muscleDepth = item.muscleId
+        ? MUSCLES_BY_ID[item.muscleId]?.depthLayer
+        : undefined;
+      const dissectionMode = evaluateDissectionVisibility(
+        item.muscleId,
+        'muscle',
+        muscleDepth,
+        dissectionRules,
+      );
 
+      const isMultiSelected = Boolean(item.muscleId && selectedIdSet.has(item.muscleId));
       const isSelected =
-        hasMuscleSelection &&
-        (selectedMeshName
-          ? item.meshName === selectedMeshName
-          : Boolean(selectedMuscleId && item.muscleId === selectedMuscleId));
+        isMultiSelected ||
+        (hasMuscleSelection &&
+          (selectedMeshName
+            ? item.meshName === selectedMeshName
+            : Boolean(selectedMuscleId && item.muscleId === selectedMuscleId)));
 
       const isInnervatedBySelectedNerve = Boolean(
         nerveMuscleSet && item.muscleId && nerveMuscleSet.has(item.muscleId),
@@ -399,6 +429,7 @@ export function MusclesModel() {
       // Kemik/eklem/yalın sinir izole edildiyse tüm kaslar gizlenir;
       // "Sinir + İlgili Kaslar" izole edildiyse yalnızca innerve edilen kaslar yarı saydam görünür
       const visible =
+        dissectionMode !== 'hidden' &&
         inRegion &&
         !isUserHidden &&
         !isFasciaHidden &&
@@ -419,7 +450,18 @@ export function MusclesModel() {
       for (const snap of item.materials) {
         const std = snap.material as THREE.MeshStandardMaterial;
 
-        if (isSelected) {
+        if (dissectionMode === 'faded') {
+          if (snap.color && 'color' in std && std.color instanceof THREE.Color) {
+            std.color.copy(snap.color).lerp(DIM_TINT, 0.28);
+          }
+          if (snap.emissive && 'emissive' in std && std.emissive instanceof THREE.Color) {
+            std.emissive.copy(snap.emissive);
+            std.emissiveIntensity = 0;
+          }
+          snap.material.opacity = XRAY_OPACITY;
+          snap.material.transparent = true;
+          snap.material.depthWrite = false;
+        } else if (isSelected) {
           applyMaterialTint(
             snap,
             MUSCLE_HIGHLIGHT_COLOR,
@@ -509,6 +551,12 @@ export function MusclesModel() {
     activeQuizQuestion,
     quizConfig.mode,
     quizCurrentAnswer,
+    hiddenIds,
+    fadedIds,
+    isolatedIds,
+    keepSkeletonOnIsolate,
+    selectedIds,
+    musclePeelLevel,
     invalidate,
   ]);
 

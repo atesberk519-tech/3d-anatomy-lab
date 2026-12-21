@@ -135,6 +135,8 @@ export interface BoneStructure {
   nameLa: string;
   aliases?: string[];
   region: BoneRegion;
+  /** Bölge > Alt Bölge hiyerarşisi */
+  compartment?: string;
   boneClass: BoneClass;
   side: BonePairing;
   summary: string;
@@ -287,7 +289,7 @@ export interface InsertionMappingSummary {
   uniqueCoreMusclesCovered: number;
 }
 
-export type AnatomyListTab = 'bones' | 'muscles' | 'joints' | 'nerves';
+export type AnatomyListTab = 'bones' | 'muscles' | 'joints' | 'nerves' | 'dissection';
 
 // ===================== EKLEM & BAĞ TİPLERİ (`joints.glb`) =====================
 
@@ -368,6 +370,8 @@ export interface NerveStructure {
   nameLa: string;
   aliases?: string[];
   plexus: NervePlexus;
+  /** Bölge > Alt Bölge hiyerarşisi */
+  compartment?: string;
   spinalRoots: string;
   nerveType: NerveFunctionalType;
   courseSummary: string;
@@ -407,6 +411,8 @@ export interface MuscleRegionMeta {
   shortLabelTr: string;
 }
 
+export type MuscleDepthLayer = 1 | 2 | 3 | 4;
+
 export interface MuscleStructure {
   id: string;
   nameTr: string;
@@ -414,6 +420,16 @@ export interface MuscleStructure {
   aliases?: string[];
   region: MuscleRegion;
   layer: MuscleLayerDepth;
+  /** Bölge > Alt Bölge > Kompartman yolu */
+  compartment?: string;
+  /** Gerçek diseksiyon derinliği (1: Yüzeyel, 2: Orta, 3: Derin, 4: En Derin) */
+  depthLayer?: MuscleDepthLayer;
+  /** nerves.ts içindeki doğrulanmış sinir ID'leri */
+  innervatedByIds?: string[];
+  /** bones.ts içindeki doğrulanmış tutunma kemik ID'leri */
+  attachedBoneIds?: string[];
+  /** MOVEMENT_TAGS sabitiyle standartlaştırılmış hareket etiketleri */
+  movements?: string[];
   summary: string;
   origo: string;
   insertio: string;

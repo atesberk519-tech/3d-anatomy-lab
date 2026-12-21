@@ -1,3 +1,4 @@
+import { NERVE_COMPARTMENTS } from './anatomyMetadata';
 import { EXTRA_NERVES_DATA } from './nervesExtra';
 import type {
   NerveFunctionalType,
@@ -504,11 +505,14 @@ export const CORE_NERVES_DATA: NerveStructure[] = [
   },
 ];
 
-/** 25 temel + 11 ek kraniyal/otonom/pleksus dalı kartı (toplam 36 sinir kartı) */
+/** 25 temel + 12 ek kraniyal/otonom/pleksus dalı kartı (toplam 37 sinir kartı) */
 export const NERVES_DATA: NerveStructure[] = [
   ...CORE_NERVES_DATA,
   ...EXTRA_NERVES_DATA,
-];
+].map((nerve) => ({
+  ...nerve,
+  compartment: nerve.compartment ?? NERVE_COMPARTMENTS[nerve.id],
+}));
 
 export const NERVES_BY_ID: Record<string, NerveStructure> = NERVES_DATA.reduce(
   (acc, nerve) => {

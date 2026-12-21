@@ -49,6 +49,7 @@ import { getLandmarksForSelection } from '../../data/landmarks';
 import { useViewerStore } from '../../store/useViewerStore';
 import { useProgressStore } from '../../store/useProgressStore';
 import { PronounceButton } from '../PronounceButton';
+import { CompartmentBreadcrumb } from './CompartmentBreadcrumb';
 import { stopPronunciation } from '../../utils/pronunciation';
 import type { AnatomicalSide, MuscleMeshCategory } from '../../types/anatomy';
 
@@ -840,6 +841,9 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
 
       {/* Panel üst başlığı */}
       <div className="shrink-0 border-b border-slate-800/90 px-4 pt-2 pb-3">
+        <CompartmentBreadcrumb
+          compartment={bone?.compartment ?? muscle?.compartment ?? nerve?.compartment}
+        />
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             {isInsertionSelection && !muscle ? (

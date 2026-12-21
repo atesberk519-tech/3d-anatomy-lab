@@ -10,6 +10,8 @@ import {
   summarizeInsertionMapping,
 } from '../data/insertionMap';
 import { isMuscleInRegionFocus } from '../data/regionFocus';
+import { MUSCLES_BY_ID } from '../data/muscles';
+import { evaluateDissectionVisibility, XRAY_OPACITY } from '../utils/dissectionVisibility';
 import { buildGeometryBvh, ensureBvhPatched } from '../utils/bvhSetup';
 import {
   applyMaterialTint,
@@ -121,6 +123,11 @@ export function InsertionsModel() {
   const selectedMuscleId = useViewerStore((s) => s.selectedMuscleId);
   const selectedMeshName = useViewerStore((s) => s.selectedMeshName);
   const isIsolated = useViewerStore((s) => s.isIsolated);
+  const hiddenIds = useViewerStore((s) => s.hiddenIds);
+  const fadedIds = useViewerStore((s) => s.fadedIds);
+  const isolatedIds = useViewerStore((s) => s.isolatedIds);
+  const keepSkeletonOnIsolate = useViewerStore((s) => s.keepSkeletonOnIsolate);
+  const musclePeelLevel = useViewerStore((s) => s.musclePeelLevel);
   const focusRequestSeq = useViewerStore((s) => s.focusRequestSeq);
   const activeRegionFocus = useViewerStore((s) => s.activeRegionFocus);
 
@@ -349,18 +356,38 @@ export function InsertionsModel() {
       selectedSystem === 'insertion' && Boolean(selectedMeshName);
     const isBoneIsolated = isIsolated && selectedSystem === 'bone';
 
+    const rules = {
+      hiddenIds,
+      fadedIds,
+      isolatedIds,
+      keepSkeletonOnIsolate,
+      musclePeelLevel,
+    };
+
     for (const item of indexed) {
+      const depthLayer = item.muscleId
+        ? MUSCLES_BY_ID[item.muscleId]?.depthLayer
+        : undefined;
+      const dissectionMode = evaluateDissectionVisibility(
+        item.muscleId,
+        'insertion',
+        depthLayer,
+        rules,
+      );
       const isHidden =
         hiddenSet.has(item.meshName) ||
-        !isMuscleInRegionFocus(item.muscleId, activeRegionFocus);
+        !isMuscleInRegionFocus(item.muscleId, activeRegionFocus) ||
+        dissectionMode === 'hidden';
       const matchesMuscleFilter = activeMuscleFilter
         ? item.muscleId === activeMuscleFilter
         : true;
 
       const visible = !isHidden && !isBoneIsolated && matchesMuscleFilter;
       item.mesh.visible = visible;
+      item.mesh.userData.dissectionMode = dissectionMode;
       if (!visible) continue;
 
+      const isFadedByDissection = dissectionMode === 'faded';
       const isThisPatchSelected =
         isInsertionSelected && item.meshName === selectedMeshName;
       const isFocusedMusclePatch = Boolean(
@@ -370,7 +397,22 @@ export function InsertionsModel() {
       for (const snap of item.materials) {
         const std = snap.material as THREE.MeshStandardMaterial;
 
-        if (isThisPatchSelected) {
+        if (isFadedByDissection) {
+          if (snap.color && 'color' in std && std.color instanceof THREE.Color) {
+            std.color.copy(snap.color);
+          }
+          if (
+            snap.emissive &&
+            'emissive' in std &&
+            std.emissive instanceof THREE.Color
+          ) {
+            std.emissive.copy(snap.emissive);
+            std.emissiveIntensity = 0.04;
+          }
+          snap.material.opacity = XRAY_OPACITY;
+          snap.material.transparent = true;
+          snap.material.depthWrite = false;
+        } else if (isThisPatchSelected) {
           const selColor =
             item.attachmentType === 'origin'
               ? SELECTED_ORIGIN_COLOR
@@ -438,6 +480,11 @@ export function InsertionsModel() {
     selectedMuscleId,
     selectedMeshName,
     isIsolated,
+    hiddenIds,
+    fadedIds,
+    isolatedIds,
+    keepSkeletonOnIsolate,
+    musclePeelLevel,
     invalidate,
   ]);
 

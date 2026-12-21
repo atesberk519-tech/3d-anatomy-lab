@@ -18,6 +18,10 @@ import {
   isBoneInRegionFocus,
   isLandmarkInRegionFocus,
 } from '../data/regionFocus';
+import {
+  XRAY_OPACITY,
+  evaluateDissectionVisibility,
+} from '../utils/dissectionVisibility';
 import { LandmarkPins } from './LandmarkPins';
 import { buildGeometryBvh, ensureBvhPatched } from '../utils/bvhSetup';
 import {
@@ -193,6 +197,12 @@ export function SkeletonModel() {
   const landmarkFocusSeq = useViewerStore((s) => s.landmarkFocusSeq);
   const activeRegionFocus = useViewerStore((s) => s.activeRegionFocus);
   const regionFocusSeq = useViewerStore((s) => s.regionFocusSeq);
+  const hiddenIds = useViewerStore((s) => s.hiddenIds);
+  const fadedIds = useViewerStore((s) => s.fadedIds);
+  const isolatedIds = useViewerStore((s) => s.isolatedIds);
+  const keepSkeletonOnIsolate = useViewerStore((s) => s.keepSkeletonOnIsolate);
+  const selectedIds = useViewerStore((s) => s.selectedIds);
+  const musclePeelLevel = useViewerStore((s) => s.musclePeelLevel);
 
   const quizStage = useQuizStore((s) => s.stage);
   const quizConfig = useQuizStore((s) => s.config);
@@ -677,20 +687,38 @@ export function SkeletonModel() {
     const selectedBox = new THREE.Box3();
     let selectedCount = 0;
 
+    const selectedIdSet = new Set(selectedIds);
+    const dissectionRules = {
+      hiddenIds,
+      fadedIds,
+      isolatedIds,
+      keepSkeletonOnIsolate,
+      musclePeelLevel,
+    };
+
     for (const item of indexed) {
+      const dissectionMode = evaluateDissectionVisibility(
+        item.boneId,
+        'bone',
+        undefined,
+        dissectionRules,
+      );
       const isHidden =
+        dissectionMode === 'hidden' ||
         hiddenSet.has(item.meshName) ||
         !isBoneInRegionFocus(item.boneId, item.auxiliaryId, activeRegionFocus);
       item.mesh.visible = !isHidden;
       if (isHidden) continue;
 
+      const isMultiSelected = Boolean(item.boneId && selectedIdSet.has(item.boneId));
       const isSelected =
-        hasBoneSelection &&
-        (selectedMeshName
-          ? item.meshName === selectedMeshName
-          : selectedBoneId
-            ? doesBoneIdMatchSelection(item.boneId, selectedBoneId)
-            : Boolean(selectedAuxiliaryId && item.auxiliaryId === selectedAuxiliaryId));
+        isMultiSelected ||
+        (hasBoneSelection &&
+          (selectedMeshName
+            ? item.meshName === selectedMeshName
+            : selectedBoneId
+              ? doesBoneIdMatchSelection(item.boneId, selectedBoneId)
+              : Boolean(selectedAuxiliaryId && item.auxiliaryId === selectedAuxiliaryId)));
 
       if (isSelected) {
         selectedBox.expandByObject(item.mesh);
@@ -700,7 +728,18 @@ export function SkeletonModel() {
       for (const snap of item.materials) {
         const std = snap.material as THREE.MeshStandardMaterial;
 
-        if (isSelected) {
+        if (dissectionMode === 'faded' || dissectionMode === 'ref_skeleton') {
+          if (snap.color && 'color' in std && std.color instanceof THREE.Color) {
+            std.color.copy(snap.color).lerp(DIM_TINT, 0.25);
+          }
+          if (snap.emissive && 'emissive' in std && std.emissive instanceof THREE.Color) {
+            std.emissive.copy(snap.emissive);
+            std.emissiveIntensity = 0;
+          }
+          snap.material.opacity = XRAY_OPACITY;
+          snap.material.transparent = true;
+          snap.material.depthWrite = false;
+        } else if (isSelected) {
           applyMaterialTint(snap, HIGHLIGHT_COLOR, 0.68, HIGHLIGHT_EMISSIVE, 0.58);
         } else if (isMuscleIsolated || isNerveOrJointIsolated) {
           // Kas, sinir veya eklem izole edildiğinde referans iskelet hafif saydam kalır
@@ -817,6 +856,12 @@ export function SkeletonModel() {
     quizQuestions,
     quizIndex,
     quizCurrentAnswer,
+    hiddenIds,
+    fadedIds,
+    isolatedIds,
+    keepSkeletonOnIsolate,
+    selectedIds,
+    musclePeelLevel,
     invalidate,
   ]);
 

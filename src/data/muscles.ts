@@ -1,4 +1,6 @@
 import { normalizeTurkishSearch } from './bones';
+import { MUSCLE_RELATIONAL_METADATA } from './anatomyMetadata';
+import { NERVES_DATA } from './nerves';
 import { EXTRA_MUSCLES_DATA } from './musclesExtra';
 import type {
   MuscleRegion,
@@ -1495,11 +1497,32 @@ export const CORE_MUSCLES_DATA: MuscleStructure[] = [
   },
 ];
 
+const MUSCLE_TO_NERVE_IDS = new Map<string, string[]>();
+for (const nerve of NERVES_DATA) {
+  for (const muscleId of nerve.innervatedMuscleIds) {
+    const existing = MUSCLE_TO_NERVE_IDS.get(muscleId) ?? [];
+    if (!existing.includes(nerve.id)) {
+      existing.push(nerve.id);
+    }
+    MUSCLE_TO_NERVE_IDS.set(muscleId, existing);
+  }
+}
+
 /** 63 çekirdek + 42 ek kas/aponevroz/fasya/bursa FTR kartı (toplam 105 kart) */
 export const MUSCLES_DATA: MuscleStructure[] = [
   ...CORE_MUSCLES_DATA,
   ...EXTRA_MUSCLES_DATA,
-];
+].map((m) => {
+  const meta = MUSCLE_RELATIONAL_METADATA[m.id];
+  return {
+    ...m,
+    compartment: m.compartment ?? meta?.compartment,
+    depthLayer: m.depthLayer ?? meta?.depthLayer,
+    innervatedByIds: m.innervatedByIds ?? (MUSCLE_TO_NERVE_IDS.get(m.id) ?? []),
+    attachedBoneIds: m.attachedBoneIds ?? [...m.relatedBoneIds],
+    movements: m.movements ?? (meta?.movements ? [...meta.movements] : []),
+  };
+});
 
 export const MUSCLES_BY_ID: Record<string, MuscleStructure> = Object.fromEntries(
   MUSCLES_DATA.map((m) => [m.id, m]),

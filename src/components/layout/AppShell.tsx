@@ -26,6 +26,7 @@ import { QuizSetupModal } from '../quiz/QuizSetupModal';
 import { QuizOverlay } from '../quiz/QuizOverlay';
 import { QuizSummaryModal } from '../quiz/QuizSummaryModal';
 import { AITeacherBar } from '../AITeacherBar';
+import { DissectionToolbar } from '../DissectionToolbar';
 
 function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState<boolean>(() => {
@@ -359,6 +360,23 @@ export function AppShell() {
               </div>
             </div>
           )}
+
+          {/* Diseksiyon yüzen araç çubuğu (alt orta; üst AITeacherBar ve mobil Bottom Sheet ile çakışmaz) */}
+          <div
+            className={`pointer-events-none absolute inset-x-0 z-20 flex justify-center px-2 ${
+              !isWideSidePanel && hasSelection && sheetState === 'minimized'
+                ? isLandmarkGuideStripActive
+                  ? 'bottom-[calc(10.1rem+env(safe-area-inset-bottom))]'
+                  : 'bottom-[calc(7.9rem+env(safe-area-inset-bottom))]'
+                : 'bottom-[calc(4.6rem+env(safe-area-inset-bottom))] sm:bottom-[calc(4.4rem+env(safe-area-inset-bottom))]'
+            }`}
+          >
+            <DissectionToolbar
+              hiddenBySheet={
+                !isWideSidePanel && hasSelection && sheetState !== 'minimized'
+              }
+            />
+          </div>
 
           {/* Alt Kamera Araç Çubuğu:
               - Sınavda 'find_on_3d' modunda her zaman erişilebilir; 'identify_from_3d' modunda 4 şıkla çakışmaması için gizli

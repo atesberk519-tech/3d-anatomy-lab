@@ -7,6 +7,10 @@ import { useViewerStore } from '../store/useViewerStore';
 import { useQuizStore } from '../store/useQuizStore';
 import { resolveJointMesh, summarizeJointMapping } from '../data/jointMeshMap';
 import { isJointInRegionFocus } from '../data/regionFocus';
+import {
+  XRAY_OPACITY,
+  evaluateDissectionVisibility,
+} from '../utils/dissectionVisibility';
 import { buildGeometryBvh, ensureBvhPatched } from '../utils/bvhSetup';
 import {
   applyMaterialTint,
@@ -58,6 +62,12 @@ export function JointsModel() {
   const focusRequestSeq = useViewerStore((s) => s.focusRequestSeq);
   const activeRegionFocus = useViewerStore((s) => s.activeRegionFocus);
   const quizFocusRequest = useViewerStore((s) => s.quizFocusRequest);
+  const hiddenIds = useViewerStore((s) => s.hiddenIds);
+  const fadedIds = useViewerStore((s) => s.fadedIds);
+  const isolatedIds = useViewerStore((s) => s.isolatedIds);
+  const keepSkeletonOnIsolate = useViewerStore((s) => s.keepSkeletonOnIsolate);
+  const selectedIds = useViewerStore((s) => s.selectedIds);
+  const musclePeelLevel = useViewerStore((s) => s.musclePeelLevel);
 
   const setJointsStatus = useViewerStore((s) => s.setJointsStatus);
   const setJointsLoadProgress = useViewerStore((s) => s.setJointsLoadProgress);
@@ -357,15 +367,33 @@ export function JointsModel() {
     const isOtherSystemIsolated = isIsolated && selectedSystem !== 'joint';
     const baseOpacity = jointsOpacity / 100;
 
+    const selectedIdSet = new Set(selectedIds);
+    const dissectionRules = {
+      hiddenIds,
+      fadedIds,
+      isolatedIds,
+      keepSkeletonOnIsolate,
+      musclePeelLevel,
+    };
+
     for (const item of indexed) {
+      const dissectionMode = evaluateDissectionVisibility(
+        item.jointId,
+        'joint',
+        undefined,
+        dissectionRules,
+      );
       const isHidden =
+        dissectionMode === 'hidden' ||
         hiddenSet.has(item.meshName) ||
         !isJointInRegionFocus(item.jointId, activeRegionFocus);
+      const isMultiSelected = Boolean(item.jointId && selectedIdSet.has(item.jointId));
       const isSelected =
-        hasJointSelection &&
-        (selectedMeshName
-          ? item.meshName === selectedMeshName
-          : Boolean(selectedJointId && item.jointId === selectedJointId));
+        isMultiSelected ||
+        (hasJointSelection &&
+          (selectedMeshName
+            ? item.meshName === selectedMeshName
+            : Boolean(selectedJointId && item.jointId === selectedJointId)));
 
       const visible =
         !isHidden && !isOtherSystemIsolated && (!isJointIsolated || isSelected);
@@ -375,7 +403,18 @@ export function JointsModel() {
       for (const snap of item.materials) {
         const std = snap.material as THREE.MeshStandardMaterial;
 
-        if (isSelected) {
+        if (dissectionMode === 'faded') {
+          if (snap.color && 'color' in std && std.color instanceof THREE.Color) {
+            std.color.copy(snap.color).lerp(DIM_TINT, 0.25);
+          }
+          if (snap.emissive && 'emissive' in std && std.emissive instanceof THREE.Color) {
+            std.emissive.copy(snap.emissive);
+            std.emissiveIntensity = 0;
+          }
+          snap.material.opacity = XRAY_OPACITY;
+          snap.material.transparent = true;
+          snap.material.depthWrite = false;
+        } else if (isSelected) {
           applyMaterialTint(
             snap,
             JOINT_HIGHLIGHT_COLOR,
@@ -431,6 +470,12 @@ export function JointsModel() {
     activeQuizQuestion,
     quizConfig.mode,
     quizCurrentAnswer,
+    hiddenIds,
+    fadedIds,
+    isolatedIds,
+    keepSkeletonOnIsolate,
+    selectedIds,
+    musclePeelLevel,
     invalidate,
   ]);
 

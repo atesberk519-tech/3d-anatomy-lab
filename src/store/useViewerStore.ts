@@ -51,6 +51,42 @@ export interface QuizFocusRequest {
   seq: number;
 }
 
+export interface DissectionSnapshot {
+  hiddenIds: string[];
+  fadedIds: string[];
+  isolatedIds: string[] | null;
+  keepSkeletonOnIsolate: boolean;
+  musclePeelLevel: 0 | 1 | 2 | 3;
+}
+
+const MAX_DISSECTION_HISTORY = 30;
+
+function makeDissectionSnapshot(state: {
+  hiddenIds: string[];
+  fadedIds: string[];
+  isolatedIds: string[] | null;
+  keepSkeletonOnIsolate: boolean;
+  musclePeelLevel: 0 | 1 | 2 | 3;
+}): DissectionSnapshot {
+  return {
+    hiddenIds: [...state.hiddenIds],
+    fadedIds: [...state.fadedIds],
+    isolatedIds: state.isolatedIds ? [...state.isolatedIds] : null,
+    keepSkeletonOnIsolate: state.keepSkeletonOnIsolate,
+    musclePeelLevel: state.musclePeelLevel,
+  };
+}
+
+function pushDissectionHistory(
+  history: DissectionSnapshot[],
+  snapshot: DissectionSnapshot,
+): DissectionSnapshot[] {
+  const next = [...history, snapshot];
+  return next.length > MAX_DISSECTION_HISTORY
+    ? next.slice(next.length - MAX_DISSECTION_HISTORY)
+    : next;
+}
+
 export interface SharedModelTransform {
   position: [number, number, number];
   scale: number;
@@ -122,6 +158,16 @@ interface ViewerState {
 
   // 3D Anatomik Düzlemler ve Hareket Eksenleri
   planes: AnatomicalPlanesState;
+
+  // FAZ 2 — Profesyonel Diseksiyon Çubuğu & Undo Yığını
+  hiddenIds: string[];
+  fadedIds: string[];
+  isolatedIds: string[] | null;
+  keepSkeletonOnIsolate: boolean;
+  multiSelectMode: boolean;
+  selectedIds: string[];
+  musclePeelLevel: 0 | 1 | 2 | 3;
+  dissectionHistory: DissectionSnapshot[];
 
   // Tek Tıkla Bölgesel Odak Modu (Regional Focus)
   activeRegionFocus: RegionFocusId;
@@ -337,6 +383,21 @@ interface ViewerState {
     options?: { focus?: boolean; from3D?: boolean },
   ) => void;
   clearSelectedLandmark: () => void;
+
+  // FAZ 2 — Diseksiyon aksiyonları
+  hideDissectionIds: (ids: string[]) => void;
+  fadeDissectionIds: (ids: string[]) => void;
+  isolateDissectionIds: (ids: string[]) => void;
+  clearIsolation: () => void;
+  toggleKeepSkeletonOnIsolate: () => void;
+  toggleMultiSelectMode: () => void;
+  toggleSelectedId: (id: string) => void;
+  setSelectedIds: (ids: string[]) => void;
+  setMusclePeelLevel: (level: 0 | 1 | 2 | 3) => void;
+  unhideStructure: (id: string) => void;
+  unfadeStructure: (id: string) => void;
+  undoDissection: () => void;
+  resetDissection: () => void;
 }
 
 function flattenHiddenHistory(history: string[][]): string[] {
@@ -414,6 +475,15 @@ export const useViewerStore = create<ViewerState>((set) => ({
     transverse: false,
     axes: false,
   },
+
+  hiddenIds: [],
+  fadedIds: [],
+  isolatedIds: null,
+  keepSkeletonOnIsolate: true,
+  multiSelectMode: false,
+  selectedIds: [],
+  musclePeelLevel: 0,
+  dissectionHistory: [],
 
   activeRegionFocus: 'all',
   regionFocusSeq: 0,
@@ -1517,4 +1587,146 @@ export const useViewerStore = create<ViewerState>((set) => ({
     }),
 
   clearSelectedLandmark: () => set({ selectedLandmarkId: null }),
+
+  hideDissectionIds: (ids) =>
+    set((state) => {
+      const clean = ids.filter(Boolean);
+      if (clean.length === 0) return state;
+      const snap = makeDissectionSnapshot(state);
+      const hiddenSet = new Set([...state.hiddenIds, ...clean]);
+      const fadedIds = state.fadedIds.filter((id) => !hiddenSet.has(id));
+      const cleanSet = new Set(clean);
+      const remainingSelected = state.selectedIds.filter((id) => !cleanSet.has(id));
+      return {
+        hiddenIds: Array.from(hiddenSet),
+        fadedIds,
+        selectedIds: remainingSelected,
+        dissectionHistory: pushDissectionHistory(state.dissectionHistory, snap),
+      };
+    }),
+
+  fadeDissectionIds: (ids) =>
+    set((state) => {
+      const clean = ids.filter(Boolean);
+      if (clean.length === 0) return state;
+      const snap = makeDissectionSnapshot(state);
+      const cleanSet = new Set(clean);
+      const allAlreadyFaded = clean.every((id) => state.fadedIds.includes(id));
+      const nextFaded = allAlreadyFaded
+        ? state.fadedIds.filter((id) => !cleanSet.has(id))
+        : Array.from(new Set([...state.fadedIds, ...clean]));
+      const hiddenIds = state.hiddenIds.filter((id) => !cleanSet.has(id));
+      return {
+        fadedIds: nextFaded,
+        hiddenIds,
+        dissectionHistory: pushDissectionHistory(state.dissectionHistory, snap),
+      };
+    }),
+
+  isolateDissectionIds: (ids) =>
+    set((state) => {
+      const clean = Array.from(new Set(ids.filter(Boolean)));
+      if (clean.length === 0) return state;
+      const snap = makeDissectionSnapshot(state);
+      const cleanSet = new Set(clean);
+      return {
+        isolatedIds: clean,
+        hiddenIds: state.hiddenIds.filter((id) => !cleanSet.has(id)),
+        fadedIds: state.fadedIds.filter((id) => !cleanSet.has(id)),
+        dissectionHistory: pushDissectionHistory(state.dissectionHistory, snap),
+      };
+    }),
+
+  clearIsolation: () =>
+    set((state) => {
+      if (state.isolatedIds === null && !state.isIsolated) return state;
+      const snap = makeDissectionSnapshot(state);
+      return {
+        isolatedIds: null,
+        isIsolated: false,
+        dissectionHistory: pushDissectionHistory(state.dissectionHistory, snap),
+      };
+    }),
+
+  toggleKeepSkeletonOnIsolate: () =>
+    set((state) => ({
+      keepSkeletonOnIsolate: !state.keepSkeletonOnIsolate,
+    })),
+
+  toggleMultiSelectMode: () =>
+    set((state) => ({
+      multiSelectMode: !state.multiSelectMode,
+    })),
+
+  toggleSelectedId: (id) =>
+    set((state) => {
+      if (!id) return state;
+      const exists = state.selectedIds.includes(id);
+      return {
+        selectedIds: exists
+          ? state.selectedIds.filter((x) => x !== id)
+          : [...state.selectedIds, id],
+      };
+    }),
+
+  setSelectedIds: (ids) =>
+    set({
+      selectedIds: Array.from(new Set(ids.filter(Boolean))),
+    }),
+
+  setMusclePeelLevel: (level) =>
+    set((state) => {
+      if (state.musclePeelLevel === level) return state;
+      const snap = makeDissectionSnapshot(state);
+      return {
+        musclePeelLevel: level,
+        dissectionHistory: pushDissectionHistory(state.dissectionHistory, snap),
+      };
+    }),
+
+  unhideStructure: (id) =>
+    set((state) => {
+      if (!state.hiddenIds.includes(id)) return state;
+      const snap = makeDissectionSnapshot(state);
+      return {
+        hiddenIds: state.hiddenIds.filter((x) => x !== id),
+        dissectionHistory: pushDissectionHistory(state.dissectionHistory, snap),
+      };
+    }),
+
+  unfadeStructure: (id) =>
+    set((state) => {
+      if (!state.fadedIds.includes(id)) return state;
+      const snap = makeDissectionSnapshot(state);
+      return {
+        fadedIds: state.fadedIds.filter((x) => x !== id),
+        dissectionHistory: pushDissectionHistory(state.dissectionHistory, snap),
+      };
+    }),
+
+  undoDissection: () =>
+    set((state) => {
+      if (state.dissectionHistory.length === 0) return state;
+      const prev = state.dissectionHistory[state.dissectionHistory.length - 1];
+      return {
+        hiddenIds: prev.hiddenIds,
+        fadedIds: prev.fadedIds,
+        isolatedIds: prev.isolatedIds,
+        keepSkeletonOnIsolate: prev.keepSkeletonOnIsolate,
+        musclePeelLevel: prev.musclePeelLevel,
+        dissectionHistory: state.dissectionHistory.slice(0, -1),
+      };
+    }),
+
+  resetDissection: () =>
+    set({
+      hiddenIds: [],
+      fadedIds: [],
+      isolatedIds: null,
+      isIsolated: false,
+      multiSelectMode: false,
+      selectedIds: [],
+      musclePeelLevel: 0,
+      dissectionHistory: [],
+    }),
 }));

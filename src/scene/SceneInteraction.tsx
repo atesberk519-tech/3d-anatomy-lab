@@ -10,6 +10,8 @@ import { resolveMuscleMesh } from '../data/muscleMeshMap';
 import { resolveInsertionMesh } from '../data/insertionMap';
 import { resolveJointMesh } from '../data/jointMeshMap';
 import { resolveNerveMesh } from '../data/nerveMeshMap';
+import { MUSCLES_BY_ID } from '../data/muscles';
+import { evaluateDissectionVisibility } from '../utils/dissectionVisibility';
 import { sceneRegistry } from './sceneRegistry';
 
 const TAP_MOVEMENT_THRESHOLD_PX = 7;
@@ -253,12 +255,21 @@ export function SceneInteraction() {
           viewerState.selectedAuxiliaryId,
       );
 
-      // 2) Tüm görünür, gizlenmemiş sinir + tutunma izi + eklem/bağ + kas + iskelet mesh'lerini tek dizide topla
+      // 2) Tüm görünür, gizlenmemiş, soldurulmamış sinir + tutunma izi + eklem/bağ + kas + iskelet mesh'lerini tek dizide topla
       const candidateMeshes: THREE.Mesh[] = [];
+      const dRules = {
+        hiddenIds: viewerState.hiddenIds,
+        fadedIds: viewerState.fadedIds,
+        isolatedIds: viewerState.isolatedIds,
+        keepSkeletonOnIsolate: viewerState.keepSkeletonOnIsolate,
+        musclePeelLevel: viewerState.musclePeelLevel,
+      };
 
       if (viewerState.showNerves) {
         for (const item of sceneRegistry.nerveMeshes) {
           if (!item.mesh.visible || hiddenSet.has(item.meshName)) continue;
+          const dm = evaluateDissectionVisibility(item.nerveId, 'nerve', undefined, dRules);
+          if (dm !== 'visible') continue;
           candidateMeshes.push(item.mesh);
         }
       }
@@ -266,6 +277,13 @@ export function SceneInteraction() {
       if (viewerState.showInsertions) {
         for (const item of sceneRegistry.insertionMeshes) {
           if (!item.mesh.visible || hiddenSet.has(item.meshName)) continue;
+          const dm = evaluateDissectionVisibility(
+            item.muscleId,
+            'insertion',
+            item.muscleId ? MUSCLES_BY_ID[item.muscleId]?.depthLayer : undefined,
+            dRules,
+          );
+          if (dm !== 'visible') continue;
           candidateMeshes.push(item.mesh);
         }
       }
@@ -273,6 +291,8 @@ export function SceneInteraction() {
       if (viewerState.showJoints) {
         for (const item of sceneRegistry.jointMeshes) {
           if (!item.mesh.visible || hiddenSet.has(item.meshName)) continue;
+          const dm = evaluateDissectionVisibility(item.jointId, 'joint', undefined, dRules);
+          if (dm !== 'visible') continue;
           candidateMeshes.push(item.mesh);
         }
       }
@@ -284,6 +304,14 @@ export function SceneInteraction() {
           for (const item of sceneRegistry.muscleMeshes) {
             if (!item.mesh.visible || hiddenSet.has(item.meshName)) continue;
             if (item.category === 'fascia' && !viewerState.showFascia) continue;
+            const dm = evaluateDissectionVisibility(
+              item.muscleId,
+              'muscle',
+              item.muscleId ? MUSCLES_BY_ID[item.muscleId]?.depthLayer : undefined,
+              dRules,
+            );
+            // X-Ray soldurulmuş kaslar tıklamayı geçirir (altındaki derin kasa ilk tıkta ulaşılır)
+            if (dm !== 'visible') continue;
             candidateMeshes.push(item.mesh);
           }
         }
@@ -292,6 +320,9 @@ export function SceneInteraction() {
       if (viewerState.showSkeleton) {
         for (const item of sceneRegistry.skeletonMeshes) {
           if (!item.mesh.visible || hiddenSet.has(item.meshName)) continue;
+          const dm = evaluateDissectionVisibility(item.boneId, 'bone', undefined, dRules);
+          // İzole referans iskeleti veya X-Ray soldurulmuş kemik tıklama geçirgendir
+          if (dm !== 'visible') continue;
           // İzolasyon açıkken hayalet kemikler tıklamayı yakalamasın
           if (viewerState.isIsolated && hasSel) {
             if (viewerState.selectedSystem !== 'bone') continue;
@@ -393,32 +424,47 @@ export function SceneInteraction() {
         return;
       }
 
+      // Çoklu seçim modu veya masaüstü Ctrl/Cmd/Shift + Tık
+      const isMultiModifier =
+        viewerState.multiSelectMode ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey;
+
       if (hitMesh.userData?.anatomySystem === 'nerve') {
         const rawMatName =
           typeof hitMesh.userData?.anatomyRawMaterialName === 'string'
             ? hitMesh.userData.anatomyRawMaterialName
             : '';
         const match = resolveNerveMesh(rawName, rawMatName);
-        viewerState.selectNerveMeshFromScene(
-          rawName,
-          match.nerveId,
-          match.materialKind,
-          match.side,
-          match.displayPartName,
-        );
+        if (isMultiModifier && match.nerveId) {
+          viewerState.toggleSelectedId(match.nerveId);
+        } else {
+          viewerState.selectNerveMeshFromScene(
+            rawName,
+            match.nerveId,
+            match.materialKind,
+            match.side,
+            match.displayPartName,
+          );
+        }
       } else if (hitMesh.userData?.anatomySystem === 'joint') {
         const rawMatName =
           typeof hitMesh.userData?.anatomyRawMaterialName === 'string'
             ? hitMesh.userData.anatomyRawMaterialName
             : '';
         const match = resolveJointMesh(rawName, rawMatName);
-        viewerState.selectJointMeshFromScene(
-          rawName,
-          match.jointId,
-          match.structureType,
-          match.side,
-          match.displayPartName,
-        );
+        if (isMultiModifier && match.jointId) {
+          viewerState.toggleSelectedId(match.jointId);
+        } else {
+          viewerState.selectJointMeshFromScene(
+            rawName,
+            match.jointId,
+            match.structureType,
+            match.side,
+            match.displayPartName,
+          );
+        }
       } else if (hitMesh.userData?.anatomySystem === 'insertion') {
         const rawMatName =
           typeof hitMesh.userData?.anatomyRawMaterialName === 'string'
@@ -434,22 +480,30 @@ export function SceneInteraction() {
         );
       } else if (hitMesh.userData?.anatomySystem === 'muscle') {
         const match = resolveMuscleMesh(rawName);
-        viewerState.selectMuscleMeshFromScene(
-          rawName,
-          match.muscleId,
-          match.category,
-          match.side,
-          match.displayPartName,
-        );
+        if (isMultiModifier && match.muscleId) {
+          viewerState.toggleSelectedId(match.muscleId);
+        } else {
+          viewerState.selectMuscleMeshFromScene(
+            rawName,
+            match.muscleId,
+            match.category,
+            match.side,
+            match.displayPartName,
+          );
+        }
       } else {
         const match = resolveMeshToBone(rawName);
-        viewerState.selectMeshFromScene(
-          rawName,
-          match.boneId,
-          match.auxiliaryId,
-          match.side,
-          match.displayPartName,
-        );
+        if (isMultiModifier && match.boneId) {
+          viewerState.toggleSelectedId(match.boneId);
+        } else {
+          viewerState.selectMeshFromScene(
+            rawName,
+            match.boneId,
+            match.auxiliaryId,
+            match.side,
+            match.displayPartName,
+          );
+        }
       }
     };
 

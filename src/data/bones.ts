@@ -1,3 +1,4 @@
+import { BONE_COMPARTMENTS } from './anatomyMetadata';
 import { EXTRA_BONES_DATA } from './bonesExtra';
 import type { BoneRegion, BoneRegionMeta, BoneStructure } from '../types/anatomy';
 
@@ -1093,7 +1094,13 @@ export const CORE_BONES_DATA: BoneStructure[] = [
 ];
 
 /** 25 ana kemik grubu + 28 tekil FTR kemik kartı (toplam 53 kemik kartı) */
-export const BONES_DATA: BoneStructure[] = [...CORE_BONES_DATA, ...EXTRA_BONES_DATA];
+export const BONES_DATA: BoneStructure[] = [
+  ...CORE_BONES_DATA,
+  ...EXTRA_BONES_DATA,
+].map((bone) => ({
+  ...bone,
+  compartment: bone.compartment ?? BONE_COMPARTMENTS[bone.id],
+}));
 
 /**
  * Grup kemik ID'leri ile alt tekil kemik ID'leri ilişkisi:

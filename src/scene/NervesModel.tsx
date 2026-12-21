@@ -7,6 +7,10 @@ import { useViewerStore } from '../store/useViewerStore';
 import { useQuizStore } from '../store/useQuizStore';
 import { resolveNerveMesh, summarizeNerveMapping } from '../data/nerveMeshMap';
 import { isNerveInRegionFocus } from '../data/regionFocus';
+import {
+  XRAY_OPACITY,
+  evaluateDissectionVisibility,
+} from '../utils/dissectionVisibility';
 import { buildGeometryBvh, ensureBvhPatched } from '../utils/bvhSetup';
 import {
   applyMaterialTint,
@@ -58,6 +62,12 @@ export function NervesModel() {
   const focusRequestSeq = useViewerStore((s) => s.focusRequestSeq);
   const activeRegionFocus = useViewerStore((s) => s.activeRegionFocus);
   const quizFocusRequest = useViewerStore((s) => s.quizFocusRequest);
+  const hiddenIds = useViewerStore((s) => s.hiddenIds);
+  const fadedIds = useViewerStore((s) => s.fadedIds);
+  const isolatedIds = useViewerStore((s) => s.isolatedIds);
+  const keepSkeletonOnIsolate = useViewerStore((s) => s.keepSkeletonOnIsolate);
+  const selectedIds = useViewerStore((s) => s.selectedIds);
+  const musclePeelLevel = useViewerStore((s) => s.musclePeelLevel);
 
   const setNervesStatus = useViewerStore((s) => s.setNervesStatus);
   const setNervesLoadProgress = useViewerStore((s) => s.setNervesLoadProgress);
@@ -356,15 +366,33 @@ export function NervesModel() {
     const isOtherSystemIsolated = isIsolated && selectedSystem !== 'nerve';
     const baseOpacity = nervesOpacity / 100;
 
+    const selectedIdSet = new Set(selectedIds);
+    const dissectionRules = {
+      hiddenIds,
+      fadedIds,
+      isolatedIds,
+      keepSkeletonOnIsolate,
+      musclePeelLevel,
+    };
+
     for (const item of indexed) {
+      const dissectionMode = evaluateDissectionVisibility(
+        item.nerveId,
+        'nerve',
+        undefined,
+        dissectionRules,
+      );
       const isHidden =
+        dissectionMode === 'hidden' ||
         hiddenSet.has(item.meshName) ||
         !isNerveInRegionFocus(item.nerveId, activeRegionFocus);
+      const isMultiSelected = Boolean(item.nerveId && selectedIdSet.has(item.nerveId));
       const isSelected =
-        hasNerveSelection &&
-        (selectedMeshName
-          ? item.meshName === selectedMeshName
-          : Boolean(selectedNerveId && item.nerveId === selectedNerveId));
+        isMultiSelected ||
+        (hasNerveSelection &&
+          (selectedMeshName
+            ? item.meshName === selectedMeshName
+            : Boolean(selectedNerveId && item.nerveId === selectedNerveId)));
 
       const visible =
         !isHidden && !isOtherSystemIsolated && (!isNerveIsolated || isSelected);
@@ -374,7 +402,18 @@ export function NervesModel() {
       for (const snap of item.materials) {
         const std = snap.material as THREE.MeshStandardMaterial;
 
-        if (isSelected) {
+        if (dissectionMode === 'faded') {
+          if (snap.color && 'color' in std && std.color instanceof THREE.Color) {
+            std.color.copy(snap.color).lerp(DIM_TINT, 0.25);
+          }
+          if (snap.emissive && 'emissive' in std && std.emissive instanceof THREE.Color) {
+            std.emissive.copy(snap.emissive);
+            std.emissiveIntensity = 0;
+          }
+          snap.material.opacity = XRAY_OPACITY;
+          snap.material.transparent = true;
+          snap.material.depthWrite = false;
+        } else if (isSelected) {
           applyMaterialTint(
             snap,
             NERVE_HIGHLIGHT_COLOR,
@@ -429,6 +468,12 @@ export function NervesModel() {
     activeQuizQuestion,
     quizConfig.mode,
     quizCurrentAnswer,
+    hiddenIds,
+    fadedIds,
+    isolatedIds,
+    keepSkeletonOnIsolate,
+    selectedIds,
+    musclePeelLevel,
     invalidate,
   ]);
 

@@ -128,7 +128,22 @@ export const EXTRA_MUSCLES_DATA: MuscleStructure[] = [
     id: 'mimik_kaslari',
     nameTr: 'Yüz Mimik Kasları (Frontalis, Orbicularis, Buccinator, Zygomaticus, Platysma)',
     nameLa: 'Mm. faciei (epicranius, orbicularis oculi/oris, buccinator, platysma)',
-    aliases: ['mimik', 'facial', 'frontalis', 'orbicularis', 'buccinator', 'zygomaticus', 'platysma', 'bell paralizisi'],
+    aliases: [
+      'mimik',
+      'facial',
+      'frontalis',
+      'orbicularis',
+      'buccinator',
+      'zygomaticus',
+      'platysma',
+      'bell paralizisi',
+      'levator labii superioris alaeque nasi',
+      'alaeque nasi',
+      'auricularis anterior',
+      'auricularis superior',
+      'auricularis posterior',
+      'kulak kaslari',
+    ],
     region: 'head_neck',
     layer: 'superficial',
     summary:
@@ -146,7 +161,7 @@ export const EXTRA_MUSCLES_DATA: MuscleStructure[] = [
     relatedJoints: ['Yüz yumuşak doku ve TME çevresi'],
     relatedBoneIds: ['os_frontale', 'maxilla', 'os_zygomaticum', 'mandibula'],
     clinicalRelevance:
-      'Periferik yüz felcinde (Bell paralizisi — CN VII) alın kırıştıramama, gözü kapatamama (lagoftalmus) ve ağız köşesi düşüklüğü gelişir; FTR’de mimik egzersizleri ve elektrik stimülasyonu uygulanır.',
+      'Periferik yüz felcinde (Bell paralizisi — CN VII) alın kırıştıramama, gözü kapatamama (lagoftalmus) ve ağız köşesi düşüklüğü gelişir; FTR’de mimik egzersizleri ve elektrik stimülasyonu uygulanır. M. levator labii superioris alaeque nasi ve Mm. auriculares (anterior, superior, posterior) 3D kaynak modelde komşu yapı bölgesinde gösterilir.',
   },
   {
     id: 'ekstraokuler_kaslar',

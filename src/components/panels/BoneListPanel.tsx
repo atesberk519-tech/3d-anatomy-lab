@@ -34,6 +34,7 @@ import {
 import { runUniversalSearch } from '../../utils/universalSearch';
 import { useViewerStore } from '../../store/useViewerStore';
 import { useProgressStore } from '../../store/useProgressStore';
+import { DissectionPanel } from './DissectionPanel';
 import type {
   AnatomyListTab,
   BoneProgressFilter,
@@ -160,13 +161,14 @@ export function BoneListPanel({
   const tabMeta: Array<{
     id: AnatomyListTab;
     label: string;
-    count: number;
+    count?: number;
     activeClass: string;
   }> = [
     { id: 'bones', label: 'Kemikler', count: BONES_DATA.length, activeClass: 'bg-sky-600 text-white' },
     { id: 'muscles', label: 'Kaslar', count: MUSCLES_DATA.length, activeClass: 'bg-rose-600 text-white' },
     { id: 'joints', label: 'Bağlar', count: JOINTS_DATA.length, activeClass: 'bg-teal-600 text-white' },
     { id: 'nerves', label: 'Sinirler', count: NERVES_DATA.length, activeClass: 'bg-amber-500 text-slate-950' },
+    { id: 'dissection', label: 'Diseksiyon', activeClass: 'bg-indigo-600 text-white' },
   ];
 
   const progressSummary = (() => {
@@ -276,24 +278,26 @@ export function BoneListPanel({
           )}
         </div>
 
-        {/* İlerleme Çubuğu */}
-        <div className="mt-2.5">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="text-slate-400">{progressSummary.label}</span>
-            <span className="font-medium text-emerald-300">
-              {progressSummary.studied} / {progressSummary.total} çalışıldı
-            </span>
-          </div>
-          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-            <div
-              className="h-full rounded-full bg-emerald-500 transition-[width] duration-200"
-              style={{ width: `${studiedPercent}%` }}
-            />
-          </div>
-        </div>
+        {activeListTab !== 'dissection' && (
+          <>
+            {/* İlerleme Çubuğu */}
+            <div className="mt-2.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-slate-400">{progressSummary.label}</span>
+                <span className="font-medium text-emerald-300">
+                  {progressSummary.studied} / {progressSummary.total} çalışıldı
+                </span>
+              </div>
+              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-[width] duration-200"
+                  style={{ width: `${studiedPercent}%` }}
+                />
+              </div>
+            </div>
 
-        {/* Evrensel Arama Kutusu (Tüm Sistemler: Kemik, Kas, Bağ, Sinir, Palpasyon) */}
-        <div className="relative mt-2.5">
+            {/* Evrensel Arama Kutusu (Tüm Sistemler: Kemik, Kas, Bağ, Sinir, Palpasyon) */}
+            <div className="relative mt-2.5">
           <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             id="anatomy-universal-search"
@@ -535,11 +539,15 @@ export function BoneListPanel({
             </>
           )}
         </div>
+          </>
+        )}
       </div>
 
-      {/* Kaydırılabilir Liste (Evrensel Arama Sonuçları veya Aktif Sekme) */}
+      {/* Kaydırılabilir Liste (Diseksiyon, Evrensel Arama Sonuçları veya Aktif Sekme) */}
       <div className="panel-scroll min-h-0 flex-1 overflow-y-auto p-2">
-        {isUniversalSearching ? (
+        {activeListTab === 'dissection' ? (
+          <DissectionPanel onSelectLeaf={onSelectBone} />
+        ) : isUniversalSearching ? (
           universalResults.length === 0 ? (
             <div className="rounded-xl border border-white/10 bg-slate-900/60 p-4 text-center text-xs text-slate-400">
               “{universalQuery}” için eşleşen yapı bulunamadı.
