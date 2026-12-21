@@ -36,6 +36,7 @@ import { useViewerStore } from '../../store/useViewerStore';
 import { useProgressStore } from '../../store/useProgressStore';
 import { DissectionPanel } from './DissectionPanel';
 import { ClinicalPanel } from './ClinicalPanel';
+import { StudyPanel } from './StudyPanel';
 import type {
   AnatomyListTab,
   BoneProgressFilter,
@@ -172,6 +173,7 @@ export function BoneListPanel({
     { id: 'nerves', label: 'Sinirler', count: NERVES_DATA.length, activeClass: 'bg-amber-500 text-slate-950' },
     { id: 'dissection', label: 'Diseksiyon', activeClass: 'bg-indigo-600 text-white' },
     { id: 'clinical', label: 'Klinik', activeClass: 'bg-emerald-600 text-white' },
+    { id: 'study', label: 'Çalışma', activeClass: 'bg-violet-600 text-white' },
   ];
 
   const progressSummary = (() => {
@@ -281,7 +283,7 @@ export function BoneListPanel({
           )}
         </div>
 
-        {activeListTab !== 'dissection' && activeListTab !== 'clinical' && (
+        {activeListTab !== 'dissection' && activeListTab !== 'clinical' && activeListTab !== 'study' && (
           <>
             {/* İlerleme Çubuğu */}
             <div className="mt-2.5">
@@ -546,12 +548,14 @@ export function BoneListPanel({
         )}
       </div>
 
-      {/* Kaydırılabilir Liste (Diseksiyon, Klinik, Evrensel Arama Sonuçları veya Aktif Sekme) */}
+      {/* Kaydırılabilir Liste (Diseksiyon, Klinik, Çalışma, Evrensel Arama veya Aktif Sekme) */}
       <div className="panel-scroll min-h-0 flex-1 overflow-y-auto p-2">
         {activeListTab === 'dissection' ? (
           <DissectionPanel onSelectLeaf={onSelectBone} />
         ) : activeListTab === 'clinical' ? (
           <ClinicalPanel onSelectAction={onSelectBone} />
+        ) : activeListTab === 'study' ? (
+          <StudyPanel onSelectAction={onSelectBone} />
         ) : isUniversalSearching ? (
           universalResults.length === 0 ? (
             <div className="rounded-xl border border-white/10 bg-slate-900/60 p-4 text-center text-xs text-slate-400">

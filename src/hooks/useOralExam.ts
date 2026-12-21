@@ -6,6 +6,7 @@ import {
 import type { AIEntitySystem, OralExamTarget } from '../utils/aiContextBuilder';
 import { useAITeacherStore } from '../store/useAITeacherStore';
 import { useViewerStore } from '../store/useViewerStore';
+import { useStudyStore } from '../store/useStudyStore';
 import { speakTurkishText, stopTurkishSpeech } from '../utils/turkishSpeech';
 
 interface OralExamApiResponse {
@@ -81,6 +82,7 @@ export async function handleOralExamSceneClick(
 
   if (isCorrect) {
     stopTurkishSpeech();
+    useStudyStore.getState().recordCorrect(target.id);
     const nextScore = exam.score + 1;
     const feedback = `Tam isabet, ${target.data.nameTr}! ${
       target.data.nameLa ? `(${target.data.nameLa}) ` : ''
@@ -115,6 +117,7 @@ export async function handleOralExamSceneClick(
     : { nameTr: clickedMeshName, system: clickedSystem };
 
   if (attemptsLeft === 0) {
+    useStudyStore.getState().recordMistake(target.id, 'oral');
     const revealText = `3 deneme hakkın bitti. Aradığımız yapı: ${target.data.nameTr}${
       target.data.nameLa ? ` (${target.data.nameLa})` : ''
     }. ${target.data.summary ? target.data.summary.split('. ')[0] + '.' : ''}`.trim();

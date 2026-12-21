@@ -289,7 +289,7 @@ export interface InsertionMappingSummary {
   uniqueCoreMusclesCovered: number;
 }
 
-export type AnatomyListTab = 'bones' | 'muscles' | 'joints' | 'nerves' | 'dissection' | 'clinical';
+export type AnatomyListTab = 'bones' | 'muscles' | 'joints' | 'nerves' | 'dissection' | 'clinical' | 'study';
 
 // ===================== 6. KATMAN: DAMAR SİSTEMİ TİPLERİ (`vascular.glb`) =====================
 

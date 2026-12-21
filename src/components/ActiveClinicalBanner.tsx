@@ -2,14 +2,21 @@ import { Activity, Bone, Compass, X, Zap } from 'lucide-react';
 import { useViewerStore } from '../store/useViewerStore';
 import { useQuizStore } from '../store/useQuizStore';
 import { useAITeacherStore } from '../store/useAITeacherStore';
+import { useStudyStore } from '../store/useStudyStore';
 
 export function ActiveClinicalBanner() {
   const activeClinicalMode = useViewerStore((s) => s.activeClinicalMode);
   const clearClinicalMode = useViewerStore((s) => s.clearClinicalMode);
   const quizStage = useQuizStore((s) => s.stage);
   const oralExamActive = useAITeacherStore((s) => s.oralExam.active);
+  const bellExamStage = useStudyStore((s) => s.bellExam.stage);
 
-  if (!activeClinicalMode || quizStage === 'active' || oralExamActive) {
+  if (
+    !activeClinicalMode ||
+    quizStage === 'active' ||
+    oralExamActive ||
+    bellExamStage === 'active'
+  ) {
     return null;
   }
 

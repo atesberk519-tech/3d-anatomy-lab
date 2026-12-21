@@ -14,6 +14,7 @@ import { MUSCLES_BY_ID } from '../../data/muscles';
 import { REGION_FOCUS_MAP } from '../../data/regionFocus';
 import { useViewerStore } from '../../store/useViewerStore';
 import { useQuizStore } from '../../store/useQuizStore';
+import { useStudyStore } from '../../store/useStudyStore';
 import { TopBar } from './TopBar';
 import { WebGLErrorBoundary } from '../viewer/WebGLErrorBoundary';
 import { AnatomyCanvas } from '../../scene/AnatomyCanvas';
@@ -28,6 +29,7 @@ import { QuizSummaryModal } from '../quiz/QuizSummaryModal';
 import { AITeacherBar } from '../AITeacherBar';
 import { DissectionToolbar } from '../DissectionToolbar';
 import { ActiveClinicalBanner } from '../ActiveClinicalBanner';
+import { BellExamMode } from '../BellExamMode';
 
 function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState<boolean>(() => {
@@ -77,6 +79,8 @@ export function AppShell() {
   const setActiveRegionFocus = useViewerStore((s) => s.setActiveRegionFocus);
 
   const quizStage = useQuizStore((s) => s.stage);
+  const bellExamStage = useStudyStore((s) => s.bellExam.stage);
+  const isBellExamActive = bellExamStage === 'active';
   const quizMode = useQuizStore((s) => s.config.mode);
 
   const isDesktop = useMediaQuery('(min-width: 1280px)');
@@ -87,7 +91,7 @@ export function AppShell() {
   const [noticeCollapsed, setNoticeCollapsed] = useState(false);
   const [mobileCameraOpen, setMobileCameraOpen] = useState(false);
 
-  const isQuizActive = quizStage === 'active';
+  const isQuizActive = quizStage === 'active' || isBellExamActive;
   const isListOpen = !isQuizActive && (isDesktop ? desktopListOpen : drawerListOpen);
   const hasSelection =
     !isQuizActive &&
@@ -453,6 +457,9 @@ export function AppShell() {
       {/* Pratik Sınav Kurulum ve Bitiş Özeti Modalları */}
       <QuizSetupModal />
       <QuizSummaryModal />
+
+      {/* FAZ 5 — 45 sn Yazılı Zil Sınavı */}
+      <BellExamMode />
     </div>
   );
 }

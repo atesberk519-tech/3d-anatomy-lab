@@ -14,6 +14,7 @@ import {
   isNerveInRegionFocus,
 } from '../data/regionFocus';
 import { useProgressStore } from './useProgressStore';
+import { useStudyStore } from './useStudyStore';
 import { useViewerStore } from './useViewerStore';
 import type {
   AnatomicalSide,
@@ -712,6 +713,7 @@ export const useQuizStore = create<QuizState>((set, get) => ({
 
     if (isSameEntity && isCorrectSide) {
       if (system === 'bone') progress.clearBoneWrong(question.targetId);
+      useStudyStore.getState().recordCorrect(question.targetId);
       const record: QuizAnswerRecord = {
         question,
         status: 'correct',
@@ -796,6 +798,7 @@ export const useQuizStore = create<QuizState>((set, get) => ({
 
     if (isCorrect) {
       if (question.system === 'bone') progress.clearBoneWrong(question.targetId);
+      useStudyStore.getState().recordCorrect(question.targetId);
       const record: QuizAnswerRecord = {
         question,
         status: 'correct',
@@ -811,6 +814,7 @@ export const useQuizStore = create<QuizState>((set, get) => ({
     }
 
     if (question.system === 'bone') progress.markBoneWrong(question.targetId);
+    useStudyStore.getState().recordMistake(question.targetId, 'quiz');
     const record: QuizAnswerRecord = {
       question,
       status: 'wrong',
@@ -833,6 +837,7 @@ export const useQuizStore = create<QuizState>((set, get) => ({
     const progress = useProgressStore.getState();
     const viewer = useViewerStore.getState();
     if (question.system === 'bone') progress.markBoneWrong(question.targetId);
+    useStudyStore.getState().recordMistake(question.targetId, 'quiz');
     viewer.requestQuizFocus(question.system, question.targetId, question.targetSide);
 
     const correctOption = question.options.find(
@@ -863,6 +868,7 @@ export const useQuizStore = create<QuizState>((set, get) => ({
     const progress = useProgressStore.getState();
     const viewer = useViewerStore.getState();
     if (question.system === 'bone') progress.markBoneWrong(question.targetId);
+    useStudyStore.getState().recordMistake(question.targetId, 'quiz');
     viewer.requestQuizFocus(question.system, question.targetId, question.targetSide);
 
     const correctOption = question.options.find(

@@ -12,6 +12,7 @@ import { JointsModel } from './JointsModel';
 import { NervesModel } from './NervesModel';
 import { VascularModel } from './VascularModel';
 import { ClippingManager } from './ClippingManager';
+import { BellExamPin } from './BellExamPin';
 import { AnatomicalPlanes } from './AnatomicalPlanes';
 import { SceneInteraction } from './SceneInteraction';
 
@@ -139,6 +140,7 @@ export function AnatomyCanvas() {
         <NervesModel />
         <VascularModel />
         <ClippingManager />
+        <BellExamPin />
         <AnatomicalPlanes />
         <SceneInteraction />
       </Canvas>

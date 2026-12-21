@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Bone,
+  Bookmark,
   CheckSquare,
   Crosshair,
   EyeOff,
@@ -11,6 +12,7 @@ import {
 import { useViewerStore } from '../store/useViewerStore';
 import { useQuizStore } from '../store/useQuizStore';
 import { useAITeacherStore } from '../store/useAITeacherStore';
+import { useStudyStore } from '../store/useStudyStore';
 
 function getActiveTargetIds(): string[] {
   const s = useViewerStore.getState();
@@ -63,8 +65,12 @@ export function DissectionToolbar({
 
   const quizStage = useQuizStore((s) => s.stage);
   const oralExamActive = useAITeacherStore((s) => s.oralExam.active);
+  const bellExamStage = useStudyStore((s) => s.bellExam.stage);
+  const saveCurrentView = useStudyStore((s) => s.saveCurrentView);
+  const [savedToast, setSavedToast] = useState(false);
 
-  const isSuspended = quizStage === 'active' || oralExamActive;
+  const isSuspended =
+    quizStage === 'active' || oralExamActive || bellExamStage === 'active';
 
   const hasSingleSelection = Boolean(
     (selectedSystem === 'bone' && selectedBoneId) ||
@@ -256,6 +262,28 @@ export function DissectionToolbar({
           <span>Sıfırla</span>
         </button>
       )}
+
+      <button
+        type="button"
+        onClick={() => {
+          const defaultName =
+            useViewerStore.getState().activeClinicalMode?.label ||
+            useViewerStore.getState().selectedPartLabel ||
+            `Görünüm ${new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`;
+          saveCurrentView(defaultName);
+          setSavedToast(true);
+          window.setTimeout(() => setSavedToast(false), 1600);
+        }}
+        title="Bu diseksiyon ve kesit görünümünü kaydet"
+        className={`inline-flex h-8 items-center gap-1 rounded-xl border px-2 text-[11px] font-medium transition-colors ${
+          savedToast
+            ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-100'
+            : 'border-white/10 bg-slate-900 text-violet-200 hover:bg-slate-800'
+        }`}
+      >
+        <Bookmark className="h-3.5 w-3.5 shrink-0" />
+        <span className="hidden sm:inline">{savedToast ? 'Kaydedildi' : 'Kaydet'}</span>
+      </button>
     </div>
   );
 }

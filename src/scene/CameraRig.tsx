@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { useViewerStore } from '../store/useViewerStore';
+import { registerCameraBridge } from './cameraBridge';
 import type { CameraPreset } from '../types/anatomy';
 
 const ZERO_TARGET = new THREE.Vector3(0, 0, 0);
@@ -73,6 +74,37 @@ export function CameraRig() {
     invalidate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sceneFitRadius]);
+
+  // Kayıtlı Görünümler için canlı kamera köprüsünü kaydet
+  useEffect(() => {
+    return registerCameraBridge(
+      () => {
+        const controls = controlsRef.current;
+        const tgt = controls ? controls.target : ZERO_TARGET;
+        return {
+          position: [
+            Number(camera.position.x.toFixed(4)),
+            Number(camera.position.y.toFixed(4)),
+            Number(camera.position.z.toFixed(4)),
+          ],
+          target: [
+            Number(tgt.x.toFixed(4)),
+            Number(tgt.y.toFixed(4)),
+            Number(tgt.z.toFixed(4)),
+          ],
+        };
+      },
+      (pose) => {
+        animRef.current.active = false;
+        camera.position.set(...pose.position);
+        if (controlsRef.current) {
+          controlsRef.current.target.set(...pose.target);
+          controlsRef.current.update();
+        }
+        invalidate();
+      },
+    );
+  }, [camera, invalidate]);
 
   // Toolbar ve odaklanma komutlarını yumuşak küresel geçişe çevir
   useEffect(() => {
