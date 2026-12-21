@@ -1,6 +1,7 @@
 import { BONES_BY_ID, BONES_DATA } from '../data/bones';
 import { MUSCLES_BY_ID, MUSCLES_DATA } from '../data/muscles';
 import { NERVES_BY_ID, NERVES_DATA } from '../data/nerves';
+import { VESSELS_DATA } from '../data/vessels';
 import type { MovementTag } from '../data/movementTags';
 import type {
   BoneStructure,
@@ -129,6 +130,7 @@ export function getAnatomyHierarchyTree(): AnatomyHierarchyNode[] {
   for (const b of BONES_DATA) insertPath(b.compartment);
   for (const m of MUSCLES_DATA) insertPath(m.compartment);
   for (const n of NERVES_DATA) insertPath(n.compartment);
+  for (const v of VESSELS_DATA) insertPath(v.compartment);
 
   const materialize = (
     map: Map<string, { node: AnatomyHierarchyNode; childMap: Map<string, any> }>,

@@ -31,7 +31,13 @@ Bu klasör (`public/models/`), **3D ANATOMY LAB** uygulamasının gerçek anatom
 - **Dosya Yolu:** `public/models/nerves.glb` (~1,92 MB, 380 mesh: brakiyal/lumbal/sakral pleksus dalları, omurilik ve spinal sinir kökleri)
 - **Yükleme Stratejisi:** İsteğe bağlı (Lazy Load).
 
-## 6) 3D Anatomik Çıkıntı Koordinatları (`landmarks.json`)
+## 6) Damar Sistemi (`vascular.glb`)
+
+- **Durum:** Yüklendi — **Z-Anatomy** (`Models-of-human-anatomy`, `5: Cardiovascular system`, Draco sıkıştırmalı GLB)
+- **Dosya Yolu:** `public/models/vascular.glb` (~2,55 MB, 676 mesh: arterler, venler ve kalp yapıları)
+- **Yükleme Stratejisi:** İsteğe bağlı (Lazy Load — varsayılan kapalı).
+
+## 7) 3D Anatomik Çıkıntı Koordinatları (`landmarks.json`)
 
 - **Durum:** Yüklendi — **Z-Anatomy** `Startup.blend` kaynaklı 977 gerçek 3D çıkıntı koordinatı (`skeleton.glb` ile birebir aynı glTF Y-up koordinat sistemi).
 

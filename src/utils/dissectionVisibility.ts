@@ -22,7 +22,7 @@ export interface DissectionRuleInput {
  */
 export function evaluateDissectionVisibility(
   id: string | null | undefined,
-  system: 'bone' | 'muscle' | 'joint' | 'nerve' | 'insertion',
+  system: 'bone' | 'muscle' | 'joint' | 'nerve' | 'insertion' | 'vessel',
   depthLayer: number | undefined,
   rules: DissectionRuleInput,
 ): DissectionVisualMode {

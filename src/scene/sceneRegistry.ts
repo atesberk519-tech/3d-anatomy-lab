@@ -7,6 +7,7 @@ import type {
   JointStructureType,
   MuscleMeshCategory,
   NerveMeshMaterialKind,
+  VesselCategory,
 } from '../types/anatomy';
 import {
   applyProceduralPbrToMaterial,
@@ -79,8 +80,19 @@ export interface IndexedNerveMesh {
   materials: OriginalMaterialSnapshot[];
 }
 
+export interface IndexedVesselMesh {
+  system: 'vessel';
+  mesh: THREE.Mesh;
+  meshName: string;
+  vesselId: string | null;
+  category: VesselCategory;
+  side: AnatomicalSide;
+  partLabel: string;
+  materials: OriginalMaterialSnapshot[];
+}
+
 /**
- * İskelet, kas, tutunma izleri (Origo/Insertio), eklem/bağ, sinir ve 3D çıkıntı
+ * İskelet, kas, tutunma izleri (Origo/Insertio), eklem/bağ, sinir, damar ve 3D çıkıntı
  * pinlerinin tek bir birleşik raycaster tarafından mesafe sıralı taranması için kayıt defteri.
  */
 export const sceneRegistry = {
@@ -89,6 +101,7 @@ export const sceneRegistry = {
   insertionMeshes: [] as IndexedInsertionMesh[],
   jointMeshes: [] as IndexedJointMesh[],
   nerveMeshes: [] as IndexedNerveMesh[],
+  vesselMeshes: [] as IndexedVesselMesh[],
   pinsInstancedMesh: null as THREE.InstancedMesh | null,
   visibleLandmarks: [] as AnatomicalLandmark[],
 };

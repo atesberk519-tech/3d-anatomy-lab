@@ -35,6 +35,7 @@ import { runUniversalSearch } from '../../utils/universalSearch';
 import { useViewerStore } from '../../store/useViewerStore';
 import { useProgressStore } from '../../store/useProgressStore';
 import { DissectionPanel } from './DissectionPanel';
+import { ClinicalPanel } from './ClinicalPanel';
 import type {
   AnatomyListTab,
   BoneProgressFilter,
@@ -97,6 +98,7 @@ export function BoneListPanel({
   const setActiveNervePlexus = useViewerStore((s) => s.setActiveNervePlexus);
   const setNerveProgressFilter = useViewerStore((s) => s.setNerveProgressFilter);
   const selectNerveFromList = useViewerStore((s) => s.selectNerveFromList);
+  const selectVesselFromList = useViewerStore((s) => s.selectVesselFromList);
   const landmarks = useViewerStore((s) => s.landmarks);
   const selectUniversalEntity = useViewerStore((s) => s.selectUniversalEntity);
 
@@ -169,6 +171,7 @@ export function BoneListPanel({
     { id: 'joints', label: 'Bağlar', count: JOINTS_DATA.length, activeClass: 'bg-teal-600 text-white' },
     { id: 'nerves', label: 'Sinirler', count: NERVES_DATA.length, activeClass: 'bg-amber-500 text-slate-950' },
     { id: 'dissection', label: 'Diseksiyon', activeClass: 'bg-indigo-600 text-white' },
+    { id: 'clinical', label: 'Klinik', activeClass: 'bg-emerald-600 text-white' },
   ];
 
   const progressSummary = (() => {
@@ -278,7 +281,7 @@ export function BoneListPanel({
           )}
         </div>
 
-        {activeListTab !== 'dissection' && (
+        {activeListTab !== 'dissection' && activeListTab !== 'clinical' && (
           <>
             {/* İlerleme Çubuğu */}
             <div className="mt-2.5">
@@ -543,10 +546,12 @@ export function BoneListPanel({
         )}
       </div>
 
-      {/* Kaydırılabilir Liste (Diseksiyon, Evrensel Arama Sonuçları veya Aktif Sekme) */}
+      {/* Kaydırılabilir Liste (Diseksiyon, Klinik, Evrensel Arama Sonuçları veya Aktif Sekme) */}
       <div className="panel-scroll min-h-0 flex-1 overflow-y-auto p-2">
         {activeListTab === 'dissection' ? (
           <DissectionPanel onSelectLeaf={onSelectBone} />
+        ) : activeListTab === 'clinical' ? (
+          <ClinicalPanel onSelectAction={onSelectBone} />
         ) : isUniversalSearching ? (
           universalResults.length === 0 ? (
             <div className="rounded-xl border border-white/10 bg-slate-900/60 p-4 text-center text-xs text-slate-400">
@@ -566,9 +571,11 @@ export function BoneListPanel({
                         ? 'border-rose-500/40 bg-rose-500/15 text-rose-200'
                         : item.kind === 'joint'
                           ? 'border-teal-500/40 bg-teal-500/15 text-teal-200'
-                          : item.kind === 'nerve'
+                        : item.kind === 'nerve'
                             ? 'border-amber-400/45 bg-amber-500/15 text-amber-200'
-                            : 'border-indigo-400/45 bg-indigo-500/15 text-indigo-200';
+                            : item.kind === 'vessel'
+                              ? 'border-red-400/45 bg-red-500/15 text-red-200'
+                              : 'border-indigo-400/45 bg-indigo-500/15 text-indigo-200';
 
                   const isStudiedItem =
                     item.kind === 'bone'
@@ -597,11 +604,15 @@ export function BoneListPanel({
                       <button
                         type="button"
                         onClick={() => {
-                          selectUniversalEntity({
-                            kind: item.kind,
-                            id: item.id,
-                            landmark: item.landmark,
-                          });
+                          if (item.kind === 'vessel') {
+                            selectVesselFromList(item.id);
+                          } else {
+                            selectUniversalEntity({
+                              kind: item.kind,
+                              id: item.id,
+                              landmark: item.landmark,
+                            });
+                          }
                           setUniversalQuery('');
                           onSelectBone?.();
                         }}

@@ -98,6 +98,7 @@ export function AITeacherBar() {
   const selectedNerveId = useViewerStore((s) => s.selectedNerveId);
   const selectedSide = useViewerStore((s) => s.selectedSide);
   const activeRegionFocus = useViewerStore((s) => s.activeRegionFocus);
+  const activeClinicalMode = useViewerStore((s) => s.activeClinicalMode);
   const selectUniversalEntity = useViewerStore((s) => s.selectUniversalEntity);
 
   const isCollapsed = useAITeacherStore((s) => s.isCollapsed);
@@ -143,6 +144,7 @@ export function AITeacherBar() {
       selectedNerveId,
       selectedSide,
       activeRegionFocus,
+      activeClinicalMode,
     ],
   );
 

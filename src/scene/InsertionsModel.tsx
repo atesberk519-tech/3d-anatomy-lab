@@ -128,6 +128,10 @@ export function InsertionsModel() {
   const isolatedIds = useViewerStore((s) => s.isolatedIds);
   const keepSkeletonOnIsolate = useViewerStore((s) => s.keepSkeletonOnIsolate);
   const musclePeelLevel = useViewerStore((s) => s.musclePeelLevel);
+  const activeClinicalMode = useViewerStore((s) => s.activeClinicalMode);
+  const setBoneIoMatchedPatchCount = useViewerStore(
+    (s) => s.setBoneIoMatchedPatchCount,
+  );
   const focusRequestSeq = useViewerStore((s) => s.focusRequestSeq);
   const activeRegionFocus = useViewerStore((s) => s.activeRegionFocus);
 
@@ -356,6 +360,31 @@ export function InsertionsModel() {
       selectedSystem === 'insertion' && Boolean(selectedMeshName);
     const isBoneIsolated = isIsolated && selectedSystem === 'bone';
 
+    const isBoneIoMode =
+      activeClinicalMode?.type === 'bone_io' &&
+      Boolean(activeClinicalMode.boneIoBoneId);
+    const boneIoBoneId = isBoneIoMode ? activeClinicalMode!.boneIoBoneId! : null;
+
+    let boneIoBox: THREE.Box3 | null = null;
+    if (boneIoBoneId) {
+      const matchingBones = sceneRegistry.skeletonMeshes.filter(
+        (b) => b.boneId === boneIoBoneId && b.mesh.visible,
+      );
+      if (matchingBones.length > 0) {
+        const union = new THREE.Box3();
+        for (const bm of matchingBones) {
+          union.expandByObject(bm.mesh);
+        }
+        if (!union.isEmpty()) {
+          union.expandByScalar(0.025);
+          boneIoBox = union;
+        }
+      }
+    }
+
+    const patchBox = new THREE.Box3();
+    let boneIoMatchedCount = 0;
+
     const rules = {
       hiddenIds,
       fadedIds,
@@ -365,6 +394,33 @@ export function InsertionsModel() {
     };
 
     for (const item of indexed) {
+      if (isBoneIoMode && boneIoBoneId) {
+        let intersectsBone = false;
+        if (boneIoBox) {
+          patchBox.setFromObject(item.mesh);
+          intersectsBone = !patchBox.isEmpty() && boneIoBox.intersectsBox(patchBox);
+        }
+        const visible = !hiddenSet.has(item.meshName) && intersectsBone;
+        item.mesh.visible = visible;
+        item.mesh.userData.dissectionMode = visible ? 'visible' : 'hidden';
+        if (!visible) continue;
+        boneIoMatchedCount += 1;
+
+        for (const snap of item.materials) {
+          const boostColor =
+            item.attachmentType === 'origin'
+              ? SELECTED_ORIGIN_COLOR
+              : SELECTED_INSERTION_COLOR;
+          const boostEmissive =
+            item.attachmentType === 'origin'
+              ? SELECTED_ORIGIN_EMISSIVE
+              : SELECTED_INSERTION_EMISSIVE;
+          applyMaterialTint(snap, boostColor, 0.55, boostEmissive, 0.55);
+          snap.material.needsUpdate = true;
+        }
+        continue;
+      }
+
       const depthLayer = item.muscleId
         ? MUSCLES_BY_ID[item.muscleId]?.depthLayer
         : undefined;
@@ -468,6 +524,10 @@ export function InsertionsModel() {
       }
     }
 
+    if (isBoneIoMode) {
+      setBoneIoMatchedPatchCount(boneIoMatchedCount);
+    }
+
     invalidate();
   }, [
     loadedScene,
@@ -485,6 +545,8 @@ export function InsertionsModel() {
     isolatedIds,
     keepSkeletonOnIsolate,
     musclePeelLevel,
+    activeClinicalMode,
+    setBoneIoMatchedPatchCount,
     invalidate,
   ]);
 

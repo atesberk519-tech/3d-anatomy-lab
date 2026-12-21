@@ -15,6 +15,13 @@ export function LayersControlPanel({ compact = false }: LayersControlPanelProps)
   const showAllInsertions = useViewerStore((s) => s.showAllInsertions);
   const showJoints = useViewerStore((s) => s.showJoints);
   const showNerves = useViewerStore((s) => s.showNerves);
+  const showVascular = useViewerStore((s) => s.showVascular);
+  const showArteries = useViewerStore((s) => s.showArteries);
+  const showVeins = useViewerStore((s) => s.showVeins);
+  const showHeart = useViewerStore((s) => s.showHeart);
+  const vascularStatus = useViewerStore((s) => s.vascularStatus);
+  const vascularLoadProgress = useViewerStore((s) => s.vascularLoadProgress);
+  const vascularOpacity = useViewerStore((s) => s.vascularOpacity);
 
   const musclesStatus = useViewerStore((s) => s.musclesStatus);
   const musclesLoadProgress = useViewerStore((s) => s.musclesLoadProgress);
@@ -45,6 +52,11 @@ export function LayersControlPanel({ compact = false }: LayersControlPanelProps)
   const setShowAllInsertions = useViewerStore((s) => s.setShowAllInsertions);
   const setShowJoints = useViewerStore((s) => s.setShowJoints);
   const setShowNerves = useViewerStore((s) => s.setShowNerves);
+  const setShowVascular = useViewerStore((s) => s.setShowVascular);
+  const setVascularOpacity = useViewerStore((s) => s.setVascularOpacity);
+  const toggleShowArteries = useViewerStore((s) => s.toggleShowArteries);
+  const toggleShowVeins = useViewerStore((s) => s.toggleShowVeins);
+  const toggleShowHeart = useViewerStore((s) => s.toggleShowHeart);
   const setSkeletonOpacity = useViewerStore((s) => s.setSkeletonOpacity);
   const setMusclesOpacity = useViewerStore((s) => s.setMusclesOpacity);
   const setJointsOpacity = useViewerStore((s) => s.setJointsOpacity);
@@ -77,6 +89,8 @@ export function LayersControlPanel({ compact = false }: LayersControlPanelProps)
     jointsStatus === 'checking' || jointsStatus === 'loading';
   const isNervesLoading =
     nervesStatus === 'checking' || nervesStatus === 'loading';
+  const isVascularLoading =
+    vascularStatus === 'checking' || vascularStatus === 'loading';
 
   const palpationCount =
     landmarks.length > 0
@@ -324,6 +338,86 @@ export function LayersControlPanel({ compact = false }: LayersControlPanelProps)
         {(nervesStatus === 'missing' || nervesStatus === 'error') && (
           <p className="mt-1.5 text-[10px] text-amber-300">
             nerves.glb bulunamadı veya yüklenemedi.
+          </p>
+        )}
+      </div>
+
+      {/* 6. Katman: Damar Sistemi (vascular.glb — lazy load) */}
+      <div className="rounded-xl border border-white/10 bg-slate-900/70 p-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-100">
+            <input
+              type="checkbox"
+              checked={showVascular}
+              onChange={(e) => setShowVascular(e.target.checked)}
+              className="h-4 w-4 accent-red-500"
+            />
+            <span>Damar Sistemi</span>
+            {isVascularLoading && (
+              <span className="inline-flex items-center gap-1 rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] text-red-200">
+                <Loader2 className="h-3 w-3 animate-spin" />%
+                {Math.round(vascularLoadProgress)}
+              </span>
+            )}
+          </label>
+          <span className="font-mono text-[11px] text-red-300">
+            %{vascularOpacity}
+          </span>
+        </div>
+        <input
+          type="range"
+          min={15}
+          max={100}
+          step={5}
+          disabled={!showVascular}
+          value={vascularOpacity}
+          onChange={(e) => setVascularOpacity(Number(e.target.value))}
+          aria-label="Damar sistemi saydamlığı"
+          className="mt-2 h-1.5 w-full cursor-pointer accent-red-500 disabled:cursor-not-allowed disabled:opacity-40"
+        />
+        {showVascular && (
+          <div className="mt-2 grid grid-cols-3 gap-1">
+            <button
+              type="button"
+              onClick={toggleShowArteries}
+              aria-pressed={showArteries}
+              className={`rounded-lg border py-1 text-[10px] font-medium transition-colors ${
+                showArteries
+                  ? 'border-red-500/60 bg-red-600/25 text-red-100'
+                  : 'border-white/10 bg-slate-950/60 text-slate-500'
+              }`}
+            >
+              Arterler
+            </button>
+            <button
+              type="button"
+              onClick={toggleShowVeins}
+              aria-pressed={showVeins}
+              className={`rounded-lg border py-1 text-[10px] font-medium transition-colors ${
+                showVeins
+                  ? 'border-blue-500/60 bg-blue-600/25 text-blue-100'
+                  : 'border-white/10 bg-slate-950/60 text-slate-500'
+              }`}
+            >
+              Venler
+            </button>
+            <button
+              type="button"
+              onClick={toggleShowHeart}
+              aria-pressed={showHeart}
+              className={`rounded-lg border py-1 text-[10px] font-medium transition-colors ${
+                showHeart
+                  ? 'border-rose-500/60 bg-rose-700/30 text-rose-100'
+                  : 'border-white/10 bg-slate-950/60 text-slate-500'
+              }`}
+            >
+              Kalp
+            </button>
+          </div>
+        )}
+        {(vascularStatus === 'missing' || vascularStatus === 'error') && (
+          <p className="mt-1.5 text-[10px] text-amber-300">
+            vascular.glb bulunamadı veya yüklenemedi.
           </p>
         )}
       </div>

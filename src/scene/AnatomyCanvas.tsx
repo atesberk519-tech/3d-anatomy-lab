@@ -10,6 +10,8 @@ import { MusclesModel } from './MusclesModel';
 import { InsertionsModel } from './InsertionsModel';
 import { JointsModel } from './JointsModel';
 import { NervesModel } from './NervesModel';
+import { VascularModel } from './VascularModel';
+import { ClippingManager } from './ClippingManager';
 import { AnatomicalPlanes } from './AnatomicalPlanes';
 import { SceneInteraction } from './SceneInteraction';
 
@@ -114,6 +116,7 @@ export function AnatomyCanvas() {
           gl.setClearColor(0x000000, 0);
           gl.toneMapping = THREE.ACESFilmicToneMapping;
           gl.toneMappingExposure = 1.05;
+          gl.localClippingEnabled = true;
         }}
       >
         {/* Stüdyo ortam yansıması (IBL) ile dengelenmiş 3 noktalı tıbbi ışık */}
@@ -134,6 +137,8 @@ export function AnatomyCanvas() {
         <InsertionsModel />
         <JointsModel />
         <NervesModel />
+        <VascularModel />
+        <ClippingManager />
         <AnatomicalPlanes />
         <SceneInteraction />
       </Canvas>

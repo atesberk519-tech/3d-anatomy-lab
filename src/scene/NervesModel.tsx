@@ -68,6 +68,7 @@ export function NervesModel() {
   const keepSkeletonOnIsolate = useViewerStore((s) => s.keepSkeletonOnIsolate);
   const selectedIds = useViewerStore((s) => s.selectedIds);
   const musclePeelLevel = useViewerStore((s) => s.musclePeelLevel);
+  const activeClinicalMode = useViewerStore((s) => s.activeClinicalMode);
 
   const setNervesStatus = useViewerStore((s) => s.setNervesStatus);
   const setNervesLoadProgress = useViewerStore((s) => s.setNervesLoadProgress);
@@ -367,6 +368,9 @@ export function NervesModel() {
     const baseOpacity = nervesOpacity / 100;
 
     const selectedIdSet = new Set(selectedIds);
+    const clinicalNerveHighlightSet = new Set(
+      activeClinicalMode?.nerveHighlightIds ?? [],
+    );
     const dissectionRules = {
       hiddenIds,
       fadedIds,
@@ -387,8 +391,12 @@ export function NervesModel() {
         hiddenSet.has(item.meshName) ||
         !isNerveInRegionFocus(item.nerveId, activeRegionFocus);
       const isMultiSelected = Boolean(item.nerveId && selectedIdSet.has(item.nerveId));
+      const isClinicalGold = Boolean(
+        item.nerveId && clinicalNerveHighlightSet.has(item.nerveId),
+      );
       const isSelected =
         isMultiSelected ||
+        isClinicalGold ||
         (hasNerveSelection &&
           (selectedMeshName
             ? item.meshName === selectedMeshName
@@ -474,6 +482,7 @@ export function NervesModel() {
     keepSkeletonOnIsolate,
     selectedIds,
     musclePeelLevel,
+    activeClinicalMode,
     invalidate,
   ]);
 

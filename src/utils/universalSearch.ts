@@ -2,6 +2,7 @@ import { BONES_DATA, normalizeTurkishSearch } from '../data/bones';
 import { MUSCLES_DATA } from '../data/muscles';
 import { JOINTS_DATA } from '../data/joints';
 import { NERVES_DATA } from '../data/nerves';
+import { VESSELS_DATA } from '../data/vessels';
 import type { AnatomicalLandmark } from '../types/anatomy';
 
 export type UniversalResultKind =
@@ -9,6 +10,7 @@ export type UniversalResultKind =
   | 'muscle'
   | 'joint'
   | 'nerve'
+  | 'vessel'
   | 'landmark';
 
 export interface UniversalSearchResult {
@@ -199,6 +201,32 @@ export function runUniversalSearch(
         titleTr: nerve.nameTr,
         subtitleLa: `${nerve.nameLa} · ${nerve.spinalRoots}`,
         badgeLabel: 'Sinir',
+        score,
+      });
+    }
+  }
+
+  for (const vessel of VESSELS_DATA) {
+    const score = computeMatchScore(
+      normalizedQuery,
+      expandedQueries,
+      vessel.nameTr,
+      vessel.nameLa,
+      [...(vessel.aliases ?? []), vessel.pulsePoint ?? ''],
+    );
+    if (score > 0) {
+      results.push({
+        key: `vessel:${vessel.id}`,
+        kind: 'vessel',
+        id: vessel.id,
+        titleTr: vessel.nameTr,
+        subtitleLa: vessel.nameLa,
+        badgeLabel:
+          vessel.category === 'heart'
+            ? 'Kalp'
+            : vessel.category === 'vein'
+              ? 'Ven'
+              : 'Arter',
         score,
       });
     }

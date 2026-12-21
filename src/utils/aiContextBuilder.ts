@@ -2,6 +2,7 @@ import { BONES_BY_ID, CORE_BONES_DATA } from '../data/bones';
 import { MUSCLES_BY_ID, CORE_MUSCLES_DATA } from '../data/muscles';
 import { JOINTS_BY_ID, CORE_JOINTS_DATA } from '../data/joints';
 import { NERVES_BY_ID, CORE_NERVES_DATA } from '../data/nerves';
+import { VESSELS_BY_ID } from '../data/vessels';
 import {
   REGION_FOCUS_MAP,
   isBoneInRegionFocus,
@@ -9,6 +10,8 @@ import {
   isMuscleInRegionFocus,
   isNerveInRegionFocus,
 } from '../data/regionFocus';
+import { TOPOGRAPHIC_REGIONS_BY_ID } from '../data/topographicRegions';
+import { getStructuresByMovement } from '../utils/anatomyRelations';
 import type { AnatomicalSide, RegionFocusId } from '../types/anatomy';
 import { useViewerStore } from '../store/useViewerStore';
 
@@ -126,6 +129,78 @@ export interface ActiveAIContext {
 
 export function getCurrentViewerAIContext(): ActiveAIContext | null {
   const s = useViewerStore.getState();
+
+  if (s.selectedSystem === 'vessel') {
+    const v = s.selectedVesselId ? VESSELS_BY_ID[s.selectedVesselId] : null;
+    if (v) {
+      return {
+        contextKey: `vessel:${v.id}:${s.selectedSide ?? 'any'}`,
+        labelTr: v.nameTr,
+        targetData: {
+          system: v.category === 'heart' ? 'Kalp' : v.category === 'vein' ? 'Ven' : 'Arter',
+          id: v.id,
+          nameTr: v.nameTr,
+          nameLa: v.nameLa,
+          side: sideToLabel(s.selectedSide),
+          summary: v.summary,
+          function: v.pulsePoint ? `Nabız Palpasyon Noktası: ${v.pulsePoint}` : undefined,
+          clinical: v.clinicalNote,
+        },
+      };
+    }
+    if (s.selectedPartLabel || s.selectedMeshName) {
+      const label = s.selectedPartLabel || s.selectedMeshName || 'Damar';
+      return {
+        contextKey: `vessel_raw:${label}`,
+        labelTr: label,
+        targetData: {
+          system: s.selectedVesselCategory === 'vein' ? 'Ven' : s.selectedVesselCategory === 'heart' ? 'Kalp' : 'Arter',
+          nameTr: label,
+          nameLa: label,
+          summary: 'Damar sistemi alt dalı.',
+        },
+      };
+    }
+  }
+
+  if (s.activeClinicalMode?.type === 'topographic') {
+    const region = TOPOGRAPHIC_REGIONS_BY_ID[s.activeClinicalMode.id];
+    if (region) {
+      return {
+        contextKey: `topographic:${region.id}`,
+        labelTr: `Geçit: ${region.title}`,
+        regionLabel: `${region.title} (${region.region})`,
+        targetData: {
+          system: 'Topografik Geçit / Tuzak Bölgesi',
+          id: region.id,
+          nameTr: region.title,
+          region: region.region,
+          summary: `Sınırlar: ${region.boundaries.join(' | ')}.`,
+          function: `İçerik: ${region.contents.join(', ')}.`,
+          clinical: region.clinicalNote,
+        },
+      };
+    }
+  }
+
+  if (s.activeClinicalMode?.type === 'movement') {
+    const tag = s.activeClinicalMode.id;
+    const muscles = getStructuresByMovement(tag);
+    if (muscles.length > 0) {
+      return {
+        contextKey: `movement:${tag}`,
+        labelTr: `Hareket: ${tag}`,
+        regionLabel: tag,
+        targetData: {
+          system: 'Hareket İzolatörü',
+          id: tag,
+          nameTr: tag,
+          function: `Bu hareketi yapan kaslar (${muscles.length}): ${muscles.map((m) => m.nameTr).join(', ')}.`,
+          summary: `Birincil ve yardımcı kasların derinlik ve innervasyon ilişkilerini anlat.`,
+        },
+      };
+    }
+  }
 
   if (s.selectedSystem === 'bone' && s.selectedBoneId) {
     const d = buildStructureDataById('bone', s.selectedBoneId, s.selectedSide);

@@ -31,6 +31,10 @@ const DRACO_PATH = '/draco/';
 
 const MUSCLE_HIGHLIGHT_COLOR = new THREE.Color('#38bdf8');
 const MUSCLE_HIGHLIGHT_EMISSIVE = new THREE.Color('#0284c7');
+const CLINICAL_CORAL_COLOR = new THREE.Color('#fb7185');
+const CLINICAL_CORAL_EMISSIVE = new THREE.Color('#e11d48');
+const PREVIEW_MUSCLE_COLOR = new THREE.Color('#fb923c');
+const PREVIEW_MUSCLE_EMISSIVE = new THREE.Color('#ea580c');
 const QUIZ_PROMPT_COLOR = new THREE.Color('#fbbf24');
 const QUIZ_PROMPT_EMISSIVE = new THREE.Color('#d97706');
 const QUIZ_CORRECT_COLOR = new THREE.Color('#4ade80');
@@ -88,6 +92,9 @@ export function MusclesModel() {
   const keepSkeletonOnIsolate = useViewerStore((s) => s.keepSkeletonOnIsolate);
   const selectedIds = useViewerStore((s) => s.selectedIds);
   const musclePeelLevel = useViewerStore((s) => s.musclePeelLevel);
+  const activeClinicalMode = useViewerStore((s) => s.activeClinicalMode);
+  const hoveredPreviewMuscleId = useViewerStore((s) => s.hoveredPreviewMuscleId);
+  const clinicalFocusSeq = useViewerStore((s) => s.clinicalFocusSeq);
 
   const setMusclesStatus = useViewerStore((s) => s.setMusclesStatus);
   const setMusclesLoadProgress = useViewerStore((s) => s.setMusclesLoadProgress);
@@ -106,7 +113,10 @@ export function MusclesModel() {
   const isMuscleQuizActive = isQuizActive && activeQuizQuestion?.system === 'muscle';
   const effectiveVisible = showMuscles && (!isQuizActive || isMuscleQuizActive);
 
-  // 1) Lazy-load `/models/muscles.glb` yalnızca ilk kez istendiğinde
+  // Kas katmanı veya klinik önizleme aktifken görünürlük güncelle
+  const effectiveVisibleWithPreview =
+    effectiveVisible ||
+    (activeClinicalMode?.type === 'bone_io' && Boolean(hoveredPreviewMuscleId));
   useEffect(() => {
     if (!musclesEverEnabled) return;
 
@@ -392,6 +402,11 @@ export function MusclesModel() {
     let selectedCount = 0;
 
     const selectedIdSet = new Set(selectedIds);
+    const clinicalMuscleHighlightSet = new Set(
+      activeClinicalMode?.muscleHighlightIds ?? [],
+    );
+    const isBoneIoPreview =
+      activeClinicalMode?.type === 'bone_io' && Boolean(hoveredPreviewMuscleId);
     const dissectionRules = {
       hiddenIds,
       fadedIds,
@@ -404,17 +419,27 @@ export function MusclesModel() {
       const isUserHidden = hiddenSet.has(item.meshName);
       const isFasciaHidden = item.category === 'fascia' && !showFascia;
       const inRegion = isMuscleInRegionFocus(item.muscleId, activeRegionFocus);
+      const isHoveredPreview = Boolean(
+        isBoneIoPreview && item.muscleId === hoveredPreviewMuscleId,
+      );
       const muscleDepth = item.muscleId
         ? MUSCLES_BY_ID[item.muscleId]?.depthLayer
         : undefined;
-      const dissectionMode = evaluateDissectionVisibility(
-        item.muscleId,
-        'muscle',
-        muscleDepth,
-        dissectionRules,
-      );
+      const dissectionMode = isHoveredPreview
+        ? 'visible'
+        : evaluateDissectionVisibility(
+            item.muscleId,
+            'muscle',
+            muscleDepth,
+            dissectionRules,
+          );
 
       const isMultiSelected = Boolean(item.muscleId && selectedIdSet.has(item.muscleId));
+      const isClinicalCoral = Boolean(
+        activeClinicalMode?.type === 'nerve_muscle' &&
+          item.muscleId &&
+          clinicalMuscleHighlightSet.has(item.muscleId),
+      );
       const isSelected =
         isMultiSelected ||
         (hasMuscleSelection &&
@@ -427,17 +452,19 @@ export function MusclesModel() {
       );
 
       // Kemik/eklem/yalın sinir izole edildiyse tüm kaslar gizlenir;
-      // "Sinir + İlgili Kaslar" izole edildiyse yalnızca innerve edilen kaslar yarı saydam görünür
+      // "Sinir + İlgili Kaslar" izole edildiyse yalnızca innerve edilen kaslar yarı saydam görünür;
+      // Kemik I/O haritasında hover/seçili önizleme kası anlık yarı-opak belirir
       const visible =
-        dissectionMode !== 'hidden' &&
-        inRegion &&
-        !isUserHidden &&
-        !isFasciaHidden &&
-        !isBoneIsolated &&
-        !isJointIsolated &&
-        !isPlainNerveIsolated &&
-        (!isNerveWithMusclesIsolated || isInnervatedBySelectedNerve) &&
-        (!isMuscleIsolated || isSelected);
+        isHoveredPreview ||
+        (dissectionMode !== 'hidden' &&
+          inRegion &&
+          !isUserHidden &&
+          !isFasciaHidden &&
+          !isBoneIsolated &&
+          !isJointIsolated &&
+          !isPlainNerveIsolated &&
+          (!isNerveWithMusclesIsolated || isInnervatedBySelectedNerve) &&
+          (!isMuscleIsolated || isSelected));
 
       item.mesh.visible = visible;
       if (!visible) continue;
@@ -450,7 +477,18 @@ export function MusclesModel() {
       for (const snap of item.materials) {
         const std = snap.material as THREE.MeshStandardMaterial;
 
-        if (dissectionMode === 'faded') {
+        if (isHoveredPreview) {
+          applyMaterialTint(
+            snap,
+            PREVIEW_MUSCLE_COLOR,
+            0.55,
+            PREVIEW_MUSCLE_EMISSIVE,
+            0.42,
+          );
+          snap.material.opacity = 0.62;
+          snap.material.transparent = true;
+          snap.material.depthWrite = false;
+        } else if (dissectionMode === 'faded') {
           if (snap.color && 'color' in std && std.color instanceof THREE.Color) {
             std.color.copy(snap.color).lerp(DIM_TINT, 0.28);
           }
@@ -461,6 +499,14 @@ export function MusclesModel() {
           snap.material.opacity = XRAY_OPACITY;
           snap.material.transparent = true;
           snap.material.depthWrite = false;
+        } else if (isClinicalCoral) {
+          applyMaterialTint(
+            snap,
+            CLINICAL_CORAL_COLOR,
+            0.58,
+            CLINICAL_CORAL_EMISSIVE,
+            0.48,
+          );
         } else if (isSelected) {
           applyMaterialTint(
             snap,
@@ -557,6 +603,8 @@ export function MusclesModel() {
     keepSkeletonOnIsolate,
     selectedIds,
     musclePeelLevel,
+    activeClinicalMode,
+    hoveredPreviewMuscleId,
     invalidate,
   ]);
 
@@ -588,6 +636,43 @@ export function MusclesModel() {
     const maxSpan = Math.max(size.x, size.y, size.z);
     focusOnBounds([center.x, center.y, center.z], Math.max(maxSpan * 0.62, 0.16));
   }, [quizFocusRequest, loadedScene, effectiveVisible, focusOnBounds]);
+
+  // 3b) Klinik mod değiştiğinde izole edilen tüm yapıların birleşik sınırlarına odaklan
+  useEffect(() => {
+    if (clinicalFocusSeq === 0 || !activeClinicalMode) return;
+    const isolatedSet = isolatedIds ? new Set(isolatedIds) : null;
+    if (!isolatedSet || isolatedSet.size === 0) return;
+
+    const box = new THREE.Box3();
+    for (const b of sceneRegistry.skeletonMeshes) {
+      if (b.boneId && isolatedSet.has(b.boneId) && b.mesh.visible) {
+        box.expandByObject(b.mesh);
+      }
+    }
+    for (const m of sceneRegistry.muscleMeshes) {
+      if (m.muscleId && isolatedSet.has(m.muscleId) && m.mesh.visible) {
+        box.expandByObject(m.mesh);
+      }
+    }
+    for (const j of sceneRegistry.jointMeshes) {
+      if (j.jointId && isolatedSet.has(j.jointId) && j.mesh.visible) {
+        box.expandByObject(j.mesh);
+      }
+    }
+    for (const n of sceneRegistry.nerveMeshes) {
+      if (n.nerveId && isolatedSet.has(n.nerveId) && n.mesh.visible) {
+        box.expandByObject(n.mesh);
+      }
+    }
+    if (box.isEmpty()) return;
+
+    const center = new THREE.Vector3();
+    const size = new THREE.Vector3();
+    box.getCenter(center);
+    box.getSize(size);
+    const maxSpan = Math.max(size.x, size.y, size.z);
+    focusOnBounds([center.x, center.y, center.z], Math.max(maxSpan * 0.62, 0.16));
+  }, [clinicalFocusSeq, activeClinicalMode, isolatedIds, focusOnBounds]);
 
   // 3) Kas listeden seçildiğinde veya lazy-load yeni tamamlandığında kamerayı o kasa odakla
   useEffect(() => {
@@ -647,7 +732,7 @@ export function MusclesModel() {
         ref={groupRef}
         position={modelTransform.position}
         scale={modelTransform.scale}
-        visible={effectiveVisible}
+        visible={effectiveVisibleWithPreview}
         name="muscles_system_group"
       >
         <primitive object={loadedScene} />

@@ -17,6 +17,7 @@ import {
 } from '../../utils/anatomyRelations';
 import type { AnatomyHierarchyNode } from '../../utils/anatomyRelations';
 import { useViewerStore } from '../../store/useViewerStore';
+import { ClippingControls } from '../viewer/ClippingControls';
 
 const PEEL_LEVELS: Array<{ level: 0 | 1 | 2 | 3; label: string; desc: string }> = [
   { level: 0, label: 'Tümü (1–4)', desc: 'Tüm derinlikler' },
@@ -214,6 +215,9 @@ export function DissectionPanel({ onSelectLeaf }: DissectionPanelProps) {
 
   return (
     <div className="space-y-3.5 p-3 text-xs">
+      {/* 0) Canlı 3D Kesit Dilimleyici (Aksiyel / Sagittal / Koronal) */}
+      <ClippingControls />
+
       {/* 1) Yüzeyel -> Derin Kas Soyma Sürgüsü */}
       <section className="rounded-xl border border-white/10 bg-slate-900/65 p-3">
         <div className="flex items-center justify-between gap-2">

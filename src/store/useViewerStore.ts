@@ -3,6 +3,7 @@ import { BONES_BY_ID } from '../data/bones';
 import { MUSCLES_BY_ID } from '../data/muscles';
 import { JOINTS_BY_ID } from '../data/joints';
 import { NERVES_BY_ID } from '../data/nerves';
+import { VESSELS_BY_ID } from '../data/vessels';
 import type {
   AnatomicalLandmark,
   AnatomicalPlanesState,
@@ -12,6 +13,7 @@ import type {
   BoneRegion,
   CameraCommand,
   CameraPreset,
+  ClippingAxis,
   InsertionAttachmentType,
   InsertionMappingSummary,
   JointMappingSummary,
@@ -29,6 +31,8 @@ import type {
   QuizEntitySystem,
   RegionFocusId,
   StudyMode,
+  VesselCategory,
+  VesselMappingSummary,
 } from '../types/anatomy';
 import {
   isBoneInRegionFocus,
@@ -37,6 +41,19 @@ import {
   isMuscleInRegionFocus,
   isNerveInRegionFocus,
 } from '../data/regionFocus';
+import { TOPOGRAPHIC_REGIONS_BY_ID } from '../data/topographicRegions';
+
+export type ClinicalModeType = 'nerve_muscle' | 'bone_io' | 'movement' | 'topographic';
+
+export interface ActiveClinicalMode {
+  type: ClinicalModeType;
+  id: string;
+  label: string;
+  count?: number;
+  muscleHighlightIds?: string[];
+  nerveHighlightIds?: string[];
+  boneIoBoneId?: string | null;
+}
 
 export interface BoneSideAvailability {
   left: boolean;
@@ -156,6 +173,26 @@ interface ViewerState {
   /** Sinir + İlgili Kasları İzole Et modu için hedeflenen kas ID listesi */
   nerveIsolatedMuscleIds: string[];
 
+  // 6. Katman — Damar Sistemi (`vascular.glb`) — varsayılan KAPALI (lazy-load)
+  showVascular: boolean;
+  vascularEverEnabled: boolean;
+  vascularStatus: ModelLoadStatus;
+  vascularLoadProgress: number;
+  vascularStats: ModelInspectionStats | null;
+  vascularSummary: VesselMappingSummary | null;
+  vascularErrorMessage: string | null;
+  vascularOpacity: number;
+  showArteries: boolean;
+  showVeins: boolean;
+  showHeart: boolean;
+
+  // Canlı 3D Kesit Dilimleyici (`THREE.Plane` / `localClippingEnabled`)
+  clippingEnabled: boolean;
+  clippingAxis: ClippingAxis;
+  clippingPosition: number;
+  clippingFlipped: boolean;
+  showClippingGuide: boolean;
+
   // 3D Anatomik Düzlemler ve Hareket Eksenleri
   planes: AnatomicalPlanesState;
 
@@ -169,12 +206,18 @@ interface ViewerState {
   musclePeelLevel: 0 | 1 | 2 | 3;
   dissectionHistory: DissectionSnapshot[];
 
+  // FAZ 3 — FTR Klinik Bağlantı Motoru
+  activeClinicalMode: ActiveClinicalMode | null;
+  hoveredPreviewMuscleId: string | null;
+  boneIoMatchedPatchCount: number | null;
+  clinicalFocusSeq: number;
+
   // Tek Tıkla Bölgesel Odak Modu (Regional Focus)
   activeRegionFocus: RegionFocusId;
   regionFocusSeq: number;
 
-  // Birleşik Seçim (Kemik, Kas, Tutunma İzi, Eklem/Bağ veya Sinir)
-  selectedSystem: 'bone' | 'muscle' | 'insertion' | 'joint' | 'nerve' | null;
+  // Birleşik Seçim (Kemik, Kas, Tutunma İzi, Eklem/Bağ, Sinir veya Damar)
+  selectedSystem: 'bone' | 'muscle' | 'insertion' | 'joint' | 'nerve' | 'vessel' | null;
   selectedBoneId: string | null;
   selectedAuxiliaryId: string | null;
   selectedMuscleId: string | null;
@@ -184,6 +227,8 @@ interface ViewerState {
   selectedJointType: JointStructureType | null;
   selectedNerveId: string | null;
   selectedNerveMaterialKind: NerveMeshMaterialKind | null;
+  selectedVesselId: string | null;
+  selectedVesselCategory: VesselCategory | null;
   selectedMeshName: string | null;
   selectedPartLabel: string | null;
   selectedSide: AnatomicalSide | null;
@@ -398,6 +443,44 @@ interface ViewerState {
   unfadeStructure: (id: string) => void;
   undoDissection: () => void;
   resetDissection: () => void;
+
+  // FAZ 3 — Klinik Bağlantı Aksiyonları
+  setHoveredPreviewMuscleId: (id: string | null) => void;
+  setBoneIoMatchedPatchCount: (count: number | null) => void;
+  clearClinicalMode: (restoreDissection?: boolean) => void;
+  isolateMuscleInnervation: (muscleId: string) => void;
+  isolateNerveMuscles: (nerveId: string) => void;
+  toggleBoneIoMap: (boneId: string) => void;
+  isolateMovementMuscles: (movementTag: string) => void;
+  isolateTopographicRegion: (regionId: string) => void;
+
+  // 6. Katman Damar Sistemi Aksiyonları
+  setShowVascular: (show: boolean) => void;
+  setVascularStatus: (status: ModelLoadStatus) => void;
+  setVascularLoadProgress: (progress: number) => void;
+  setVascularStats: (stats: ModelInspectionStats | null) => void;
+  setVascularSummary: (summary: VesselMappingSummary | null) => void;
+  setVascularErrorMessage: (message: string | null) => void;
+  setVascularOpacity: (opacity: number) => void;
+  toggleShowArteries: () => void;
+  toggleShowVeins: () => void;
+  toggleShowHeart: () => void;
+  selectVesselFrom3D: (payload: {
+    vesselId: string | null;
+    category: VesselCategory;
+    meshName: string;
+    partLabel: string;
+    side: AnatomicalSide;
+  }) => void;
+  selectVesselFromList: (vesselId: string) => void;
+
+  // Canlı 3D Kesit Dilimleyici Aksiyonları
+  setClippingEnabled: (enabled: boolean) => void;
+  setClippingAxis: (axis: ClippingAxis) => void;
+  setClippingPosition: (position: number) => void;
+  toggleClippingFlipped: () => void;
+  toggleShowClippingGuide: () => void;
+  applyClippingPreset: (axis: ClippingAxis, position: number, flipped?: boolean) => void;
 }
 
 function flattenHiddenHistory(history: string[][]): string[] {
@@ -469,6 +552,24 @@ export const useViewerStore = create<ViewerState>((set) => ({
   nervesOpacity: 100,
   nerveIsolatedMuscleIds: [],
 
+  showVascular: false,
+  vascularEverEnabled: false,
+  vascularStatus: 'idle',
+  vascularLoadProgress: 0,
+  vascularStats: null,
+  vascularSummary: null,
+  vascularErrorMessage: null,
+  vascularOpacity: 100,
+  showArteries: true,
+  showVeins: true,
+  showHeart: true,
+
+  clippingEnabled: false,
+  clippingAxis: 'axial',
+  clippingPosition: 0.98,
+  clippingFlipped: false,
+  showClippingGuide: true,
+
   planes: {
     sagittal: false,
     frontal: false,
@@ -485,6 +586,11 @@ export const useViewerStore = create<ViewerState>((set) => ({
   musclePeelLevel: 0,
   dissectionHistory: [],
 
+  activeClinicalMode: null,
+  hoveredPreviewMuscleId: null,
+  boneIoMatchedPatchCount: null,
+  clinicalFocusSeq: 0,
+
   activeRegionFocus: 'all',
   regionFocusSeq: 0,
 
@@ -498,6 +604,8 @@ export const useViewerStore = create<ViewerState>((set) => ({
   selectedJointType: null,
   selectedNerveId: null,
   selectedNerveMaterialKind: null,
+  selectedVesselId: null,
+  selectedVesselCategory: null,
   selectedMeshName: null,
   selectedPartLabel: null,
   selectedSide: null,
@@ -780,7 +888,25 @@ export const useViewerStore = create<ViewerState>((set) => ({
 
   togglePlane: (plane) =>
     set((state) => ({
-      planes: {
+      showVascular: false,
+  vascularEverEnabled: false,
+  vascularStatus: 'idle',
+  vascularLoadProgress: 0,
+  vascularStats: null,
+  vascularSummary: null,
+  vascularErrorMessage: null,
+  vascularOpacity: 100,
+  showArteries: true,
+  showVeins: true,
+  showHeart: true,
+
+  clippingEnabled: false,
+  clippingAxis: 'axial',
+  clippingPosition: 0.98,
+  clippingFlipped: false,
+  showClippingGuide: true,
+
+  planes: {
         ...state.planes,
         [plane]: !state.planes[plane],
       },
@@ -1715,6 +1841,9 @@ export const useViewerStore = create<ViewerState>((set) => ({
         keepSkeletonOnIsolate: prev.keepSkeletonOnIsolate,
         musclePeelLevel: prev.musclePeelLevel,
         dissectionHistory: state.dissectionHistory.slice(0, -1),
+        activeClinicalMode: null,
+        hoveredPreviewMuscleId: null,
+        boneIoMatchedPatchCount: null,
       };
     }),
 
@@ -1728,5 +1857,308 @@ export const useViewerStore = create<ViewerState>((set) => ({
       selectedIds: [],
       musclePeelLevel: 0,
       dissectionHistory: [],
+      activeClinicalMode: null,
+      hoveredPreviewMuscleId: null,
+      boneIoMatchedPatchCount: null,
+    }),
+
+  setHoveredPreviewMuscleId: (id) => set({ hoveredPreviewMuscleId: id }),
+
+  setBoneIoMatchedPatchCount: (count) => set({ boneIoMatchedPatchCount: count }),
+
+  clearClinicalMode: (restoreDissection = true) =>
+    set((state) => {
+      if (!state.activeClinicalMode && !state.hoveredPreviewMuscleId) return state;
+      if (restoreDissection && state.isolatedIds !== null) {
+        const snap = makeDissectionSnapshot(state);
+        return {
+          activeClinicalMode: null,
+          hoveredPreviewMuscleId: null,
+          boneIoMatchedPatchCount: null,
+          isolatedIds: null,
+          isIsolated: false,
+          dissectionHistory: pushDissectionHistory(state.dissectionHistory, snap),
+        };
+      }
+      return {
+        activeClinicalMode: null,
+        hoveredPreviewMuscleId: null,
+        boneIoMatchedPatchCount: null,
+      };
+    }),
+
+  isolateMuscleInnervation: (muscleId) =>
+    set((state) => {
+      const muscle = MUSCLES_BY_ID[muscleId];
+      if (!muscle) return state;
+      const nerveIds = (muscle.innervatedByIds ?? []).filter((id) => Boolean(NERVES_BY_ID[id]));
+      if (nerveIds.length === 0) return state;
+      const snap = makeDissectionSnapshot(state);
+      const ids = Array.from(new Set([muscleId, ...nerveIds]));
+      const cleanSet = new Set(ids);
+      return {
+        showMuscles: true,
+        musclesEverEnabled: true,
+        showNerves: true,
+        nervesEverEnabled: true,
+        isolatedIds: ids,
+        keepSkeletonOnIsolate: true,
+        isIsolated: false,
+        hiddenIds: state.hiddenIds.filter((id) => !cleanSet.has(id)),
+        fadedIds: state.fadedIds.filter((id) => !cleanSet.has(id)),
+        musclePeelLevel: 0,
+        hoveredPreviewMuscleId: null,
+        boneIoMatchedPatchCount: null,
+        activeClinicalMode: {
+          type: 'nerve_muscle',
+          id: muscleId,
+          label: `İnnervasyon: ${muscle.nameTr}`,
+          count: nerveIds.length,
+          muscleHighlightIds: [muscleId],
+          nerveHighlightIds: nerveIds,
+        },
+        focusRequestSeq: state.focusRequestSeq + 1,
+        clinicalFocusSeq: state.clinicalFocusSeq + 1,
+        dissectionHistory: pushDissectionHistory(state.dissectionHistory, snap),
+      };
+    }),
+
+  isolateNerveMuscles: (nerveId) =>
+    set((state) => {
+      const nerve = NERVES_BY_ID[nerveId];
+      if (!nerve) return state;
+      const muscleIds = nerve.innervatedMuscleIds.filter((id) => Boolean(MUSCLES_BY_ID[id]));
+      if (muscleIds.length === 0) return state;
+      const snap = makeDissectionSnapshot(state);
+      const ids = Array.from(new Set([nerveId, ...muscleIds]));
+      const cleanSet = new Set(ids);
+      return {
+        showMuscles: true,
+        musclesEverEnabled: true,
+        showNerves: true,
+        nervesEverEnabled: true,
+        isolatedIds: ids,
+        keepSkeletonOnIsolate: true,
+        isIsolated: false,
+        hiddenIds: state.hiddenIds.filter((id) => !cleanSet.has(id)),
+        fadedIds: state.fadedIds.filter((id) => !cleanSet.has(id)),
+        musclePeelLevel: 0,
+        hoveredPreviewMuscleId: null,
+        boneIoMatchedPatchCount: null,
+        activeClinicalMode: {
+          type: 'nerve_muscle',
+          id: nerveId,
+          label: `Sinir: ${nerve.nameTr}`,
+          count: muscleIds.length,
+          muscleHighlightIds: muscleIds,
+          nerveHighlightIds: [nerveId],
+        },
+        focusRequestSeq: state.focusRequestSeq + 1,
+        clinicalFocusSeq: state.clinicalFocusSeq + 1,
+        dissectionHistory: pushDissectionHistory(state.dissectionHistory, snap),
+      };
+    }),
+
+  toggleBoneIoMap: (boneId) =>
+    set((state) => {
+      const bone = BONES_BY_ID[boneId];
+      if (!bone) return state;
+      const isAlreadyActive =
+        state.activeClinicalMode?.type === 'bone_io' &&
+        state.activeClinicalMode.boneIoBoneId === boneId;
+      const snap = makeDissectionSnapshot(state);
+      if (isAlreadyActive) {
+        return {
+          activeClinicalMode: null,
+          hoveredPreviewMuscleId: null,
+          boneIoMatchedPatchCount: null,
+          isolatedIds: null,
+          keepSkeletonOnIsolate: true,
+          dissectionHistory: pushDissectionHistory(state.dissectionHistory, snap),
+        };
+      }
+      return {
+        showSkeleton: true,
+        showInsertions: true,
+        insertionsEverEnabled: true,
+        isolatedIds: [boneId],
+        keepSkeletonOnIsolate: false,
+        isIsolated: false,
+        hiddenIds: state.hiddenIds.filter((id) => id !== boneId),
+        fadedIds: state.fadedIds.filter((id) => id !== boneId),
+        hoveredPreviewMuscleId: null,
+        boneIoMatchedPatchCount: null,
+        activeClinicalMode: {
+          type: 'bone_io',
+          id: boneId,
+          label: `I/O Haritası: ${bone.nameTr}`,
+          boneIoBoneId: boneId,
+        },
+        focusRequestSeq: state.focusRequestSeq + 1,
+        clinicalFocusSeq: state.clinicalFocusSeq + 1,
+        dissectionHistory: pushDissectionHistory(state.dissectionHistory, snap),
+      };
+    }),
+
+  isolateMovementMuscles: (movementTag) =>
+    set((state) => {
+      const muscleIds = Object.values(MUSCLES_BY_ID)
+        .filter((m) => (m.movements ?? []).includes(movementTag))
+        .map((m) => m.id);
+      if (muscleIds.length === 0) return state;
+      const snap = makeDissectionSnapshot(state);
+      const cleanSet = new Set(muscleIds);
+      return {
+        showMuscles: true,
+        musclesEverEnabled: true,
+        isolatedIds: muscleIds,
+        keepSkeletonOnIsolate: true,
+        isIsolated: false,
+        hiddenIds: state.hiddenIds.filter((id) => !cleanSet.has(id)),
+        fadedIds: state.fadedIds.filter((id) => !cleanSet.has(id)),
+        musclePeelLevel: 0,
+        hoveredPreviewMuscleId: null,
+        boneIoMatchedPatchCount: null,
+        activeClinicalMode: {
+          type: 'movement',
+          id: movementTag,
+          label: `Hareket: ${movementTag}`,
+          count: muscleIds.length,
+          muscleHighlightIds: muscleIds,
+        },
+        focusRequestSeq: state.focusRequestSeq + 1,
+        clinicalFocusSeq: state.clinicalFocusSeq + 1,
+        dissectionHistory: pushDissectionHistory(state.dissectionHistory, snap),
+      };
+    }),
+
+  isolateTopographicRegion: (regionId) =>
+    set((state) => {
+      const region = TOPOGRAPHIC_REGIONS_BY_ID[regionId];
+      if (!region) return state;
+      const snap = makeDissectionSnapshot(state);
+      const ids = Array.from(new Set(region.structureIds));
+      const cleanSet = new Set(ids);
+      const needsSkeleton = ids.some((id) => Boolean(BONES_BY_ID[id]));
+      const needsMuscles = ids.some((id) => Boolean(MUSCLES_BY_ID[id]));
+      const needsJoints = ids.some((id) => Boolean(JOINTS_BY_ID[id]));
+      const needsNerves = ids.some((id) => Boolean(NERVES_BY_ID[id]));
+      const needsVessels = ids.some((id) => Boolean(VESSELS_BY_ID[id]));
+      const nerveHighlightIds = ids.filter((id) => Boolean(NERVES_BY_ID[id]));
+
+      return {
+        showSkeleton: needsSkeleton ? true : state.showSkeleton,
+        showMuscles: needsMuscles ? true : state.showMuscles,
+        musclesEverEnabled: needsMuscles ? true : state.musclesEverEnabled,
+        showJoints: needsJoints ? true : state.showJoints,
+        jointsEverEnabled: needsJoints ? true : state.jointsEverEnabled,
+        showNerves: needsNerves ? true : state.showNerves,
+        nervesEverEnabled: needsNerves ? true : state.nervesEverEnabled,
+        showVascular: needsVessels ? true : state.showVascular,
+        vascularEverEnabled: needsVessels ? true : state.vascularEverEnabled,
+        isolatedIds: ids,
+        keepSkeletonOnIsolate: true,
+        isIsolated: false,
+        hiddenIds: state.hiddenIds.filter((id) => !cleanSet.has(id)),
+        fadedIds: state.fadedIds.filter((id) => !cleanSet.has(id)),
+        musclePeelLevel: 0,
+        hoveredPreviewMuscleId: null,
+        boneIoMatchedPatchCount: null,
+        activeClinicalMode: {
+          type: 'topographic',
+          id: region.id,
+          label: `Geçit: ${region.title}`,
+          count: ids.length,
+          nerveHighlightIds,
+        },
+        focusRequestSeq: state.focusRequestSeq + 1,
+        clinicalFocusSeq: state.clinicalFocusSeq + 1,
+        dissectionHistory: pushDissectionHistory(state.dissectionHistory, snap),
+      };
+    }),
+
+  // 6. Katman Damar Sistemi Aksiyonları
+  setShowVascular: (show) =>
+    set((state) => ({
+      showVascular: show,
+      vascularEverEnabled: state.vascularEverEnabled || show,
+    })),
+  setVascularStatus: (status) => set({ vascularStatus: status }),
+  setVascularLoadProgress: (progress) => set({ vascularLoadProgress: progress }),
+  setVascularStats: (stats) => set({ vascularStats: stats }),
+  setVascularSummary: (summary) => set({ vascularSummary: summary }),
+  setVascularErrorMessage: (message) => set({ vascularErrorMessage: message }),
+  setVascularOpacity: (opacity) =>
+    set({ vascularOpacity: Math.max(15, Math.min(100, opacity)) }),
+  toggleShowArteries: () => set((s) => ({ showArteries: !s.showArteries })),
+  toggleShowVeins: () => set((s) => ({ showVeins: !s.showVeins })),
+  toggleShowHeart: () => set((s) => ({ showHeart: !s.showHeart })),
+  selectVesselFrom3D: ({ vesselId, category, meshName, partLabel, side }) =>
+    set({
+      selectedSystem: 'vessel',
+      selectedBoneId: null,
+      selectedAuxiliaryId: null,
+      selectedMuscleId: null,
+      selectedMuscleMeshCategory: null,
+      selectedInsertionType: null,
+      selectedJointId: null,
+      selectedJointType: null,
+      selectedNerveId: null,
+      selectedNerveMaterialKind: null,
+      selectedVesselId: vesselId,
+      selectedVesselCategory: category,
+      selectedMeshName: meshName,
+      selectedPartLabel: partLabel,
+      selectedSide: side,
+      show3DLabel: false,
+      sheetState: 'minimized',
+    }),
+  selectVesselFromList: (vesselId) =>
+    set((state) => ({
+      showVascular: true,
+      vascularEverEnabled: true,
+      showArteries:
+        VESSELS_BY_ID[vesselId]?.category === 'artery' ? true : state.showArteries,
+      showVeins:
+        VESSELS_BY_ID[vesselId]?.category === 'vein' ? true : state.showVeins,
+      showHeart:
+        VESSELS_BY_ID[vesselId]?.category === 'heart' ? true : state.showHeart,
+      selectedSystem: 'vessel',
+      selectedBoneId: null,
+      selectedAuxiliaryId: null,
+      selectedMuscleId: null,
+      selectedMuscleMeshCategory: null,
+      selectedInsertionType: null,
+      selectedJointId: null,
+      selectedJointType: null,
+      selectedNerveId: null,
+      selectedNerveMaterialKind: null,
+      selectedVesselId: vesselId,
+      selectedVesselCategory: VESSELS_BY_ID[vesselId]?.category ?? 'artery',
+      selectedMeshName: null,
+      selectedPartLabel: VESSELS_BY_ID[vesselId]?.nameTr ?? null,
+      selectedSide: null,
+      sheetState: 'half',
+      focusRequestSeq: state.focusRequestSeq + 1,
+    })),
+
+  // Canlı 3D Kesit Dilimleyici Aksiyonları
+  setClippingEnabled: (enabled) => set({ clippingEnabled: enabled }),
+  setClippingAxis: (axis) =>
+    set({
+      clippingAxis: axis,
+      clippingPosition: axis === 'axial' ? 0.98 : 0.0,
+    }),
+  setClippingPosition: (position) => set({ clippingPosition: position }),
+  toggleClippingFlipped: () =>
+    set((s) => ({ clippingFlipped: !s.clippingFlipped })),
+  toggleShowClippingGuide: () =>
+    set((s) => ({ showClippingGuide: !s.showClippingGuide })),
+  applyClippingPreset: (axis, position, flipped = false) =>
+    set({
+      clippingEnabled: true,
+      clippingAxis: axis,
+      clippingPosition: position,
+      clippingFlipped: flipped,
     }),
 }));

@@ -50,6 +50,8 @@ import { useViewerStore } from '../../store/useViewerStore';
 import { useProgressStore } from '../../store/useProgressStore';
 import { PronounceButton } from '../PronounceButton';
 import { CompartmentBreadcrumb } from './CompartmentBreadcrumb';
+import { ClinicalEntityActions } from './ClinicalEntityActions';
+import { VesselInfoView } from './VesselInfoView';
 import { stopPronunciation } from '../../utils/pronunciation';
 import type { AnatomicalSide, MuscleMeshCategory } from '../../types/anatomy';
 
@@ -102,6 +104,10 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
   const selectedPartLabel = useViewerStore((s) => s.selectedPartLabel);
   const selectedSide = useViewerStore((s) => s.selectedSide);
   const isIsolated = useViewerStore((s) => s.isIsolated);
+
+  if (selectedSystem === 'vessel') {
+    return <VesselInfoView variant={variant} />;
+  }
   const showReferenceSkeletonOnMuscleIsolate = useViewerStore(
     (s) => s.showReferenceSkeletonOnMuscleIsolate,
   );
@@ -1009,6 +1015,14 @@ export function BoneInfoPanel({ variant }: BoneInfoPanelProps) {
             </button>
           </div>
         </div>
+
+        {/* FAZ 3 — FTR Klinik Bağlantı Aksiyonları (Sinir-Kas İzolasyonu / Kemik I/O Haritası) */}
+        <ClinicalEntityActions
+          system={
+            bone ? 'bone' : muscle ? 'muscle' : nerve ? 'nerve' : null
+          }
+          id={bone?.id ?? muscle?.id ?? nerve?.id ?? null}
+        />
 
         {/* Çalışıldı / Yıldızla (Kemik, Kas, Bağ ve Sinir için localStorage kalıcı) */}
         {(bone || muscle || joint || nerve) && (

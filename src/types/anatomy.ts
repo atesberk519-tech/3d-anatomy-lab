@@ -289,7 +289,45 @@ export interface InsertionMappingSummary {
   uniqueCoreMusclesCovered: number;
 }
 
-export type AnatomyListTab = 'bones' | 'muscles' | 'joints' | 'nerves' | 'dissection';
+export type AnatomyListTab = 'bones' | 'muscles' | 'joints' | 'nerves' | 'dissection' | 'clinical';
+
+// ===================== 6. KATMAN: DAMAR SİSTEMİ TİPLERİ (`vascular.glb`) =====================
+
+export type VesselCategory = 'artery' | 'vein' | 'heart';
+
+export interface VesselStructure {
+  id: string;
+  nameTr: string;
+  nameLa: string;
+  aliases?: string[];
+  category: VesselCategory;
+  compartment: string;
+  pulsePoint?: string;
+  summary: string;
+  clinicalNote: string;
+  meshPatterns: string[];
+}
+
+export interface VesselMeshMatchResult {
+  matched: boolean;
+  vesselId: string | null;
+  category: VesselCategory;
+  side: AnatomicalSide;
+  displayPartName: string;
+  rawMeshName: string;
+}
+
+export interface VesselMappingSummary {
+  totalMeshes: number;
+  matchedCoreCount: number;
+  unmappedCount: number;
+  byCategory: Record<VesselCategory, number>;
+  uniqueCoreVesselsCovered: number;
+}
+
+// ===================== CANLI 3D KESİT DİLİMLEYİCİ =====================
+
+export type ClippingAxis = 'axial' | 'sagittal' | 'coronal';
 
 // ===================== EKLEM & BAĞ TİPLERİ (`joints.glb`) =====================
 

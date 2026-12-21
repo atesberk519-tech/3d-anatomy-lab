@@ -384,6 +384,10 @@ export function TopBar({ isListOpen, onToggleList }: TopBarProps) {
                         ? ` — ${nervesSummary.totalMeshes} mesh (${nervesSummary.matchedCoreCount} çekirdek sinir/pleksus parçası)`
                         : ' — Katman açıldığında yüklenir (380 mesh)'}
                     </li>
+                    <li className="text-slate-300">
+                      • <strong>Damar Sistemi:</strong> Z-Anatomy (
+                      <code>5: Cardiovascular system</code>, Draco GLB, ~2,55 MB) — Katman açıldığında yüklenir (676 mesh: arterler, venler, kalp)
+                    </li>
                   </ul>
                 </div>
 
@@ -397,6 +401,7 @@ export function TopBar({ isListOpen, onToggleList }: TopBarProps) {
                       <code>Models-of-human-anatomy</code> ·{' '}
                       <em>1: Skeletal system</em>, <em>2: Muscular insertions</em>,{' '}
                       <em>3: Joints</em>, <em>4: Muscular system</em>,{' '}
+                      <em>5: Cardiovascular system</em>,{' '}
                       <em>Peripheral nervous system</em> &amp; <em>Spinal cord</em>) —{' '}
                       <span className="font-medium text-sky-300">CC BY-SA 4.0</span>
                     </li>

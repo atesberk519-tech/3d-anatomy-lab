@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+git add.import { useEffect } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { useViewerStore } from '../store/useViewerStore';
@@ -10,8 +10,10 @@ import { resolveMuscleMesh } from '../data/muscleMeshMap';
 import { resolveInsertionMesh } from '../data/insertionMap';
 import { resolveJointMesh } from '../data/jointMeshMap';
 import { resolveNerveMesh } from '../data/nerveMeshMap';
+import { resolveVesselMesh } from '../data/vessels';
 import { MUSCLES_BY_ID } from '../data/muscles';
 import { evaluateDissectionVisibility } from '../utils/dissectionVisibility';
+import { getActiveClippingPlane } from './ClippingManager';
 import { sceneRegistry } from './sceneRegistry';
 
 const TAP_MOVEMENT_THRESHOLD_PX = 7;
@@ -248,11 +250,11 @@ export function SceneInteraction() {
 
       const hasSel = Boolean(
         viewerState.selectedBoneId ||
-          viewerState.selectedMuscleId ||
-          viewerState.selectedJointId ||
-          viewerState.selectedNerveId ||
-          viewerState.selectedMeshName ||
-          viewerState.selectedAuxiliaryId,
+        viewerState.selectedMuscleId ||
+        viewerState.selectedJointId ||
+        viewerState.selectedNerveId ||
+        viewerState.selectedMeshName ||
+        viewerState.selectedAuxiliaryId,
       );
 
       // 2) Tüm görünür, gizlenmemiş, soldurulmamış sinir + tutunma izi + eklem/bağ + kas + iskelet mesh'lerini tek dizide topla
@@ -264,6 +266,15 @@ export function SceneInteraction() {
         keepSkeletonOnIsolate: viewerState.keepSkeletonOnIsolate,
         musclePeelLevel: viewerState.musclePeelLevel,
       };
+
+      if (viewerState.showVascular) {
+        for (const item of sceneRegistry.vesselMeshes) {
+          if (!item.mesh.visible || hiddenSet.has(item.meshName)) continue;
+          const dm = evaluateDissectionVisibility(item.vesselId, 'vessel', undefined, dRules);
+          if (dm !== 'visible') continue;
+          candidateMeshes.push(item.mesh);
+        }
+      }
 
       if (viewerState.showNerves) {
         for (const item of sceneRegistry.nerveMeshes) {
@@ -340,8 +351,12 @@ export function SceneInteraction() {
 
       if (candidateMeshes.length === 0) return;
 
-      // Mesafeye göre sıralı tek raycast — en öndeki görünür yapı kazanır
-      const hits = raycaster.intersectObjects(candidateMeshes, false);
+      // Mesafeye göre sıralı tek raycast — kesit düzleminin görünür tarafındaki en öndeki yapı kazanır
+      const activePlane = getActiveClippingPlane();
+      const rawHits = raycaster.intersectObjects(candidateMeshes, false);
+      const hits = activePlane
+        ? rawHits.filter((h) => activePlane.distanceToPoint(h.point) >= -1e-4)
+        : rawHits;
       if (hits.length === 0) {
         if (hasSel && viewerState.sheetState !== 'minimized') {
           viewerState.setSheetState('minimized');
@@ -431,7 +446,20 @@ export function SceneInteraction() {
         event.metaKey ||
         event.shiftKey;
 
-      if (hitMesh.userData?.anatomySystem === 'nerve') {
+      if (hitMesh.userData?.anatomySystem === 'vessel') {
+        const match = resolveVesselMesh(rawName, '');
+        if (isMultiModifier && match.vesselId) {
+          viewerState.toggleSelectedId(match.vesselId);
+        } else {
+          viewerState.selectVesselFrom3D({
+            vesselId: match.vesselId,
+            category: match.category,
+            meshName: rawName,
+            partLabel: match.displayPartName,
+            side: match.side,
+          });
+        }
+      } else if (hitMesh.userData?.anatomySystem === 'nerve') {
         const rawMatName =
           typeof hitMesh.userData?.anatomyRawMaterialName === 'string'
             ? hitMesh.userData.anatomyRawMaterialName

@@ -27,6 +27,7 @@ import { QuizOverlay } from '../quiz/QuizOverlay';
 import { QuizSummaryModal } from '../quiz/QuizSummaryModal';
 import { AITeacherBar } from '../AITeacherBar';
 import { DissectionToolbar } from '../DissectionToolbar';
+import { ActiveClinicalBanner } from '../ActiveClinicalBanner';
 
 function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState<boolean>(() => {
@@ -52,8 +53,10 @@ export function AppShell() {
   const selectedMuscleId = useViewerStore((s) => s.selectedMuscleId);
   const selectedJointId = useViewerStore((s) => s.selectedJointId);
   const selectedNerveId = useViewerStore((s) => s.selectedNerveId);
+  const selectedVesselId = useViewerStore((s) => s.selectedVesselId);
   const selectedAuxiliaryId = useViewerStore((s) => s.selectedAuxiliaryId);
   const selectedMeshName = useViewerStore((s) => s.selectedMeshName);
+  const vascularStatus = useViewerStore((s) => s.vascularStatus);
   const sheetState = useViewerStore((s) => s.sheetState);
   const showSkeleton = useViewerStore((s) => s.showSkeleton);
   const showInsertions = useViewerStore((s) => s.showInsertions);
@@ -93,6 +96,8 @@ export function AppShell() {
         selectedMuscleId ||
         selectedJointId ||
         selectedNerveId ||
+        selectedVesselId ||
+        selectedSystem === 'vessel' ||
         selectedAuxiliaryId ||
         selectedMeshName,
     );
@@ -213,6 +218,12 @@ export function AppShell() {
           {!isQuizActive && (
             <div className="pointer-events-none absolute top-2.5 right-2.5 left-2.5 z-10 flex flex-col items-center gap-1.5 sm:top-3 sm:right-4 sm:left-4">
               <AITeacherBar />
+              {(vascularStatus === 'checking' || vascularStatus === 'loading') && (
+                <div className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-red-400/35 bg-slate-950/90 px-3 py-1 text-[11px] font-medium text-red-200 shadow-lg backdrop-blur-md">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />
+                  <span>Damar modeli yükleniyor...</span>
+                </div>
+              )}
               {activeRegionFocus !== 'all' && (
                 <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-sky-400/45 bg-slate-950/85 px-3 py-1 text-[11px] text-sky-100 shadow-xl backdrop-blur-md">
                   <span>
@@ -360,6 +371,11 @@ export function AppShell() {
               </div>
             </div>
           )}
+
+          {/* Aktif Klinik Mod Rozeti (Üst-orta, AITeacherBar altında) */}
+          <div className="pointer-events-none absolute top-3 inset-x-0 z-10 flex justify-center px-2">
+            <ActiveClinicalBanner />
+          </div>
 
           {/* Diseksiyon yüzen araç çubuğu (alt orta; üst AITeacherBar ve mobil Bottom Sheet ile çakışmaz) */}
           <div

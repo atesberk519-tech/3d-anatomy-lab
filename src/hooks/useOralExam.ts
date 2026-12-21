@@ -269,6 +269,7 @@ export function useOralExam() {
     const targets = pickOralExamTargets(5);
     if (targets.length === 0) return;
 
+    useViewerStore.getState().clearClinicalMode(true);
     setCollapsed(false);
     setError(null, null);
     updateOralExam({
