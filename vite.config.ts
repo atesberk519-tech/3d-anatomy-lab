@@ -1,11 +1,11 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { handleAITeacherRequest } from './src/server/aiTeacherHandler';
+import aiTeacherRoute from './api/ai-teacher.ts';
 import type {
   MinimalIncomingMessage,
   MinimalServerResponse,
-} from './src/server/aiTeacherHandler';
+} from './api/ai-teacher.ts';
 
 const nodeProcess = (
   globalThis as unknown as {
@@ -33,7 +33,7 @@ export default defineConfig(({ mode }) => {
         name: 'ai-teacher-dev-middleware',
         configureServer(server) {
           server.middlewares.use('/api/ai-teacher', (req, res) => {
-            void handleAITeacherRequest(
+            void aiTeacherRoute(
               req as unknown as MinimalIncomingMessage,
               res as unknown as MinimalServerResponse,
             );

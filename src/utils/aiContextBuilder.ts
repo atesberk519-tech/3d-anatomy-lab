@@ -10,8 +10,23 @@ import {
   isNerveInRegionFocus,
 } from '../data/regionFocus';
 import type { AnatomicalSide, RegionFocusId } from '../types/anatomy';
-import type { AIStructureData } from '../server/aiTeacherHandler';
 import { useViewerStore } from '../store/useViewerStore';
+
+export interface AIStructureData {
+  system?: string;
+  id?: string;
+  nameTr?: string;
+  nameLa?: string;
+  side?: string | null;
+  region?: string;
+  origin?: string;
+  insertion?: string;
+  innervation?: string;
+  roots?: string;
+  function?: string;
+  clinical?: string;
+  summary?: string;
+}
 
 export type AIEntitySystem = 'bone' | 'muscle' | 'joint' | 'nerve';
 
